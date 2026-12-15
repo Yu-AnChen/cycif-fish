@@ -1,0 +1,25 @@
+# A TMA, 2-cycle slides (cycle-1 CyCIF 20 ch + cycle-2 FISH 9 ch).
+# Masks: Cellpose-SAM nuclei, expanded 6 px to cells.
+# The validation of this repo reproduced the earlier run/ with this file.
+out = "//server/share/project/2cycles/cycif-fish"
+cycle1 = "//server/share/project/2cycles/cycle-1/{name}_*.ome.tiff"
+cycle2 = "//server/share/project/2cycles/cycle-2/{name}-cycle-2.ome.tif"
+nucleus_mask = "//server/share/project/the earlier run/{name}/segmentation/{name}_*/{name}_*-cellpose-nucleus.ome.tif"
+cell_mask = "//server/share/project/the earlier run/{name}/segmentation/{name}_*/{name}_*-cellpose-cell.ome.tif"
+seg_tag = "cpsam_f2-expand6"
+markers1 = "//server/share/project/the earlier run/script/markers-cycle-1.csv"
+markers2 = "//server/share/project/the earlier run/script/markers-cycle-2.csv"
+# cycle-2 channels: 0 Hoechst_2, 2 CEP12_FISH, 3 MDM2_FISH, 5 CDK4_FISH (Blanks skipped)
+dna_channel = 0
+spot_channels = [2, 3, 5]
+spot_names = ["CEP12", "MDM2", "CDK4"]
+prob_thresh = ["default", 0.4, 0.4]
+model = "hybiss"
+slides = ["SLIDE1", "SLIDE2", "SLIDE3"]
+
+# these two reuse the nucleus masks from the mcmicro-earlier run
+[overrides.SLIDE1]
+nucleus_mask = "//server/share/project/mcmicro-earlier/{name}/segmentation/{name}_*/{name}_*-cellpose-nucleus.ome.tif"
+
+[overrides.SLIDE2]
+nucleus_mask = "//server/share/project/mcmicro-earlier/{name}/segmentation/{name}_*/{name}_*-cellpose-nucleus.ome.tif"

@@ -1,0 +1,43 @@
+[project]
+name = "cycif-fish"
+version = "0.1.0"
+description = "FISH spot counting + single-cell quantification for CyCIF + FISH (2-cycle) slides"
+requires-python = ">=3.10,<3.11"
+dependencies = [
+    "palom==2025.7.1",
+    "spotiflow==0.6.5",
+    "pandas>=2,<3",
+    "pyarrow",
+    "dask<2025",
+    "tomli>=2",
+    "tomli-w>=1",
+    "PySide6>=6.7,<7",
+]
+
+[project.scripts]
+cycif-fish = "cycif_fish.cli:main"
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+# ---------------------------------------------------------------------------- #
+# pixi: one environment for Windows (local GPU) and Linux (HMS O2)
+#   pixi install            # once
+#   pixi run cycif-fish ... # or: pixi run gui
+# ---------------------------------------------------------------------------- #
+[tool.pixi.workspace]
+channels = ["conda-forge"]
+platforms = ["win-64", "linux-64"]
+
+[tool.pixi.dependencies]
+python = "3.10.*"
+
+[tool.pixi.pypi-dependencies]
+cycif-fish = { path = ".", editable = true }
+# CUDA 12.6 builds (RTX 30xx/40xx, O2 GPU nodes); same torch as the validated runs
+torch = { version = "==2.8.0", index = "https://download.pytorch.org/whl/cu126" }
+torchvision = { version = "==0.23.0", index = "https://download.pytorch.org/whl/cu126" }
+
+[tool.pixi.tasks]
+gui = "cycif-fish gui"

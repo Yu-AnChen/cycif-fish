@@ -1,0 +1,21 @@
+# Template: masks from mcmicro 2.0 (nf-core/mcmicro, segmentation = mccellpose).
+# mccellpose writes <outdir>/segmentation/mccellpose/<sample>_mask.ome.tif (cell)
+# and <sample>_nucleus_mask.ome.tif, with matching IDs.
+# Paths: {name} = slide name, * = wildcard (must match exactly one file).
+# Relative paths are relative to this file.
+out = "D:/fish-project/cycif-fish"
+cycle1 = "D:/fish-project/cycle-1/{name}_*.ome.tiff"
+cycle2 = "D:/fish-project/cycle-2/{name}-cycle-2.ome.tif"
+nucleus_mask = "D:/fish-project/mcmicro/segmentation/mccellpose/{name}_nucleus_mask.ome.tif"
+cell_mask = "D:/fish-project/mcmicro/segmentation/mccellpose/{name}_mask.ome.tif"
+# new segmentation run -> new tag; old results stay next to the new ones
+seg_tag = "mccellpose"
+# optional; without them marker names come from the images
+# markers1 = "markers-cycle-1.csv"
+# markers2 = "markers-cycle-2.csv"
+dna_channel = 0
+spot_channels = [2, 3, 5]
+spot_names = ["CEP12", "MDM2", "CDK4"]
+prob_thresh = ["default", 0.4, 0.4]
+model = "hybiss"
+slides = ["LSP00001", "LSP00002"]
