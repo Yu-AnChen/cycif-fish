@@ -21,7 +21,7 @@ STEP_HELP = {
     "render": "QC image with objects colored by spot count",
     "merge": "join the FISH table with the existing quantification table(s)",
 }
-MASK_KEYS = {"nucleus_mask": "nucleus", "cell_mask": "cell"}
+MASK_KEYS = ("nucleus_mask", "cell_mask")
 
 
 def masks(s):
@@ -155,18 +155,18 @@ def state(s, step, _plan=None):
     return "done", ""
 
 
-def run(slides, steps=STEPS, force=False, log=print):
+def run(slides, steps=STEPS, force=False):
     """Run what is ready, skip what is waiting; returns number of failed steps."""
     failed = 0
     for s in slides:
-        log(f"== {s['name']}")
+        print(f"== {s['name']}")
         for step in [st for st in STEPS if st in steps]:
             st, detail = state(s, step)
             if st in ("waiting", "off") or (st == "done" and not force):
-                log(f"  {step:7} {st}{': ' + detail if detail else ''}")
+                print(f"  {step:7} {st}{': ' + detail if detail else ''}")
                 continue
             inputs, outputs, params, fn = plan(s)[step]
-            log(f"  {step:7} running ({STEP_HELP[step]})")
+            print(f"  {step:7} running ({STEP_HELP[step]})")
             for o in outputs:
                 o.parent.mkdir(parents=True, exist_ok=True)
             stamp = _stamp_path(s, step)
@@ -176,12 +176,12 @@ def run(slides, steps=STEPS, force=False, log=print):
                 fn()
             except Exception:
                 failed += 1
-                log(traceback.format_exc())
-                log(f"  {step:7} FAILED - steps that need its output will wait")
+                print(traceback.format_exc())
+                print(f"  {step:7} FAILED - steps that need its output will wait")
                 continue
             stamp.parent.mkdir(parents=True, exist_ok=True)
             stamp.write_text(json.dumps(_fingerprint(s, inputs, params), indent=1))
-            log(f"  {step:7} done in {(time.time() - t0) / 60:.1f} min")
+            print(f"  {step:7} done in {(time.time() - t0) / 60:.1f} min")
     return failed
 
 

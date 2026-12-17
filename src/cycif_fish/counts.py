@@ -81,7 +81,6 @@ def fish_table(spot_tables, masks, out_path, qc_pdfs):
         dfs = [assign_spots(p, mask, n) for n, p in spot_tables.items()]
         df = functools.reduce(lambda l, r: l.join(r, how="outer"), dfs)
         df = df.reindex(ids).fillna(0).round(2)
-        df[df.filter(like="count_").columns] = df.filter(like="count_").astype("int64")
         blocks.append(df.add_suffix(sfx))
         if centroids is None or sfx == "_cell":
             centroids = pd.DataFrame(
@@ -103,14 +102,14 @@ def fish_table(spot_tables, masks, out_path, qc_pdfs):
     out = pd.concat(blocks, axis=1).sort_index()
     count_cols = out.filter(like="count_").columns
     # an ID present in only one of the two masks gets 0 for the other
-    out = out.fillna({c: 0 for c in out.columns})
+    out = out.fillna(0)
     out[count_cols] = out[count_cols].astype("int64")
     out = out.join(centroids.round(2))
     write_table(out, out_path)
     return out.shape
 
 
-def merge(fish_path, quant_paths, out_path, log=print):
+def merge(fish_path, quant_paths, out_path):
     """Existing quantification table(s) + FISH table, joined on CellID; rows are
     the quantification table's. Fails if the table was not made with these masks."""
     fish = read_table(fish_path)
@@ -143,14 +142,14 @@ def merge(fish_path, quant_paths, out_path, log=print):
                 f"centroids in the quantification table are a median {med:.1f} px from the "
                 "mask's: the table was made with other masks"
             )
-        log(f"  centroid check: median distance {med:.2f} px")
+        print(f"  centroid check: median distance {med:.2f} px")
     else:
-        log(
+        print(
             "  no X_centroid/Y_centroid in the quantification table: only CellIDs checked"
         )
     n_missing = len(fish.index.difference(q.index))
     if n_missing:
-        log(
+        print(
             f"  note: {n_missing} objects in the mask(s) are not in the quantification table (left out)"
         )
 

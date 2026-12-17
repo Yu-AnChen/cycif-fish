@@ -27,11 +27,12 @@ def detect(
     imgs = reader.pyramid[0][spot_channels]
 
     model_default = float(np.ravel(model._prob_thresh)[0])
-    # "default" (or None) -> model default; Spotiflow is given None so the
-    # threshold is bit-identical to the model's own
-    thresh = [None if t in (None, "default") else float(t) for t in prob_thresh]
+    # "default" -> model default; Spotiflow is given None so the threshold is
+    # bit-identical to the model's own
+    thresh = [None if t == "default" else float(t) for t in prob_thresh]
 
     masks_peak = zarr.zeros(imgs.shape, chunks=imgs.chunksize, dtype="bool")
+    n_spots = {}
     for ii, (img, name) in enumerate(zip(imgs, spot_names)):
         print(f"  detecting {name} (channel {spot_channels[ii]})", flush=True)
         coords, details = model.predict(
@@ -49,6 +50,7 @@ def detect(
             da.from_zarr(masks_peak, name=False)[ii]
         ].compute()
         df.to_parquet(out["spot_tables"][name], engine="pyarrow")
+        n_spots[name] = len(df)
 
     peaks = da.from_zarr(masks_peak, name=False)
     palom.pyramid.write_pyramid(
@@ -102,9 +104,6 @@ def detect(
             n: model_default if t is None else t for n, t in zip(spot_names, thresh)
         },
         "prob_thresh_model_default": model_default,
-        "n_spots": {
-            n: int(len(pd.read_parquet(p, columns=["Y"])))
-            for n, p in out["spot_tables"].items()
-        },
+        "n_spots": n_spots,
     }
     out["spot_params"].write_text(json.dumps(params, indent=2))
