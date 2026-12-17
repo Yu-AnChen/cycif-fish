@@ -27,10 +27,10 @@ J1=$(sbatch --parsable -J fish-spots --array=0-$((N - 1)) \
     -o "$LOGS/%x-%A_%a.log" \
     o2/job.sh "$PROJECT" "${SLIDES[*]}" spots)
 
-J2=$(sbatch --parsable -J fish-quant --array=0-$((N - 1)) --dependency=afterany:"$J1" \
-    -p "${CPU_PARTITION:-short}" -c 4 --mem="${CPU_MEM:-96G}" -t "${CPU_TIME:-0-12:00}" \
+J2=$(sbatch --parsable -J fish-tables --array=0-$((N - 1)) --dependency=afterany:"$J1" \
+    -p "${CPU_PARTITION:-short}" -c 4 --mem="${CPU_MEM:-64G}" -t "${CPU_TIME:-0-02:00}" \
     -o "$LOGS/%x-%A_%a.log" \
-    o2/job.sh "$PROJECT" "${SLIDES[*]}" quant1 quant2 counts render merge)
+    o2/job.sh "$PROJECT" "${SLIDES[*]}" fish render merge)
 
 echo "submitted: spots $J1 (gpu), rest $J2 (cpu, after $J1); logs in $LOGS"
 echo "check:     cd $REPO && pixi run cycif-fish status $PROJECT"

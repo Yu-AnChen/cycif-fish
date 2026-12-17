@@ -1,7 +1,7 @@
 [project]
 name = "cycif-fish"
 version = "0.1.0"
-description = "FISH spot counting + single-cell quantification for CyCIF + FISH (2-cycle) slides"
+description = "FISH spot counts per cell for CyCIF + FISH slides"
 requires-python = ">=3.10,<3.11"
 dependencies = [
     "palom==2025.7.1",

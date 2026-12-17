@@ -1,14 +1,16 @@
 # A TMA, 2-cycle slides (cycle-1 CyCIF 20 ch + cycle-2 FISH 9 ch).
 # Masks: Cellpose-SAM nuclei, expanded 6 px to cells.
-# The validation of this repo reproduced the earlier run/ with this file.
+# quant: the existing mcquant tables (cell mask) of both cycles.
 out = "//server/share/project/2cycles/cycif-fish"
-cycle1 = "//server/share/project/2cycles/cycle-1/{name}_*.ome.tiff"
-cycle2 = "//server/share/project/2cycles/cycle-2/{name}-cycle-2.ome.tif"
+fish_image = "//server/share/project/2cycles/cycle-2/{name}-cycle-2.ome.tif"
 nucleus_mask = "//server/share/project/the earlier run/{name}/segmentation/{name}_*/{name}_*-cellpose-nucleus.ome.tif"
 cell_mask = "//server/share/project/the earlier run/{name}/segmentation/{name}_*/{name}_*-cellpose-cell.ome.tif"
 seg_tag = "cpsam_f2-expand6"
-markers1 = "//server/share/project/the earlier run/script/markers-cycle-1.csv"
-markers2 = "//server/share/project/the earlier run/script/markers-cycle-2.csv"
+quant = [
+    "//server/share/project/the earlier run/{name}/quantification-cycle-1/*-cellpose-cell.csv",
+    "//server/share/project/the earlier run/{name}/quantification-cycle-2/*-cellpose-cell.csv",
+]
+table_format = "csv"
 # cycle-2 channels: 0 Hoechst_2, 2 CEP12_FISH, 3 MDM2_FISH, 5 CDK4_FISH (Blanks skipped)
 dna_channel = 0
 spot_channels = [2, 3, 5]

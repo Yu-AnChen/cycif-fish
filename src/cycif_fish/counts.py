@@ -1,12 +1,56 @@
-"""Per-cell spot counts (from 02-aggregate.py) and the merged table."""
+"""Per-object FISH table, and merging it with an existing quantification table.
+
+FISH table: one row per object (every label in the mask(s), CellID), per probe
+  count_<probe>         spots whose peak pixel falls in the object
+  sum_peak_int_<probe>  sum of the raw FISH intensity at those peak pixels
+With nucleus + cell masks (same IDs) the columns get _nuc / _cell suffixes.
+X_centroid / Y_centroid (cell mask, else nucleus mask) are kept for checking
+that a quantification table was made with the same masks.
+"""
 
 import functools
 
 import numpy as np
 import pandas as pd
+import skimage.measure
 import tifffile
 
-from .quant import MORPHOLOGY
+# mcquant morphology columns: identical across tables made with the same mask
+MORPHOLOGY = [
+    "X_centroid",
+    "Y_centroid",
+    "column_centroid",
+    "row_centroid",
+    "Area",
+    "MajorAxisLength",
+    "MinorAxisLength",
+    "Eccentricity",
+    "Solidity",
+    "Extent",
+    "Orientation",
+]
+# a quant table whose centroids are further than this (median, px) from the
+# mask's was not made with these masks
+MAX_MEDIAN_CENTROID_DIST = 5
+
+
+def read_table(path):
+    path = str(path)
+    df = (
+        pd.read_parquet(path)
+        if path.endswith((".parquet", ".pq"))
+        else pd.read_csv(path)
+    )
+    if "CellID" in df.columns:
+        df = df.set_index("CellID")
+    elif df.index.name != "CellID":
+        raise ValueError(f"{path}: no CellID column")
+    return df
+
+
+def write_table(df, path):
+    path = str(path)
+    df.to_parquet(path) if path.endswith(".parquet") else df.to_csv(path)
 
 
 def assign_spots(spot_table, labeled_mask, name):
@@ -19,52 +63,97 @@ def assign_spots(spot_table, labeled_mask, name):
     return out.rename(columns={"channel_intensity": f"sum_peak_int_{name}"})
 
 
-def count(spot_tables, mask_path, out_path, qc_pdf):
-    """spot_tables: {spot_name: parquet}. Index = mask label; cells without
-    spots are absent here and filled with 0 in merge()."""
+def fish_table(spot_tables, masks, out_path, qc_pdfs):
+    """spot_tables: {probe: parquet}; masks: {suffix: mask path} ("" for a single
+    mask, "_nuc"/"_cell" for two); qc_pdfs: {suffix: histogram pdf}."""
     import matplotlib
 
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
 
-    mask = tifffile.imread(mask_path)
-    dfs = [assign_spots(p, mask, n) for n, p in spot_tables.items()]
-    df = (
-        functools.reduce(
-            lambda l, r: pd.merge(l, r, left_index=True, right_index=True, how="outer"),
-            dfs,
+    blocks, centroids = [], None
+    for sfx, mask_path in masks.items():
+        mask = tifffile.imread(mask_path)
+        props = skimage.measure.regionprops_table(
+            mask, properties=("label", "centroid")
         )
-        .fillna(0)
-        .round(2)
-    )
-    df.to_parquet(out_path)
+        ids = pd.Index(props["label"], name="CellID")
+        dfs = [assign_spots(p, mask, n) for n, p in spot_tables.items()]
+        df = functools.reduce(lambda l, r: l.join(r, how="outer"), dfs)
+        df = df.reindex(ids).fillna(0).round(2)
+        df[df.filter(like="count_").columns] = df.filter(like="count_").astype("int64")
+        blocks.append(df.add_suffix(sfx))
+        if centroids is None or sfx == "_cell":
+            centroids = pd.DataFrame(
+                {"X_centroid": props["centroid-1"], "Y_centroid": props["centroid-0"]},
+                index=ids,
+            )
+        del mask
 
-    with plt.rc_context({"font.size": 6}):
-        df.filter(like="count_").hist(bins=np.linspace(-0.5, 19.5, 21))
-        fig = plt.gcf()
-        fig.suptitle(f"Spot counts per cell - {mask_path.name}")
-        for ax in fig.axes:
-            ax.set_xticks(range(21))
-        fig.tight_layout()
-        fig.savefig(qc_pdf)
-        plt.close("all")
+        with plt.rc_context({"font.size": 6}):
+            df.filter(like="count_").hist(bins=np.linspace(-0.5, 19.5, 21))
+            fig = plt.gcf()
+            fig.suptitle(f"Spot counts per object - {mask_path.name}")
+            for ax in fig.axes:
+                ax.set_xticks(range(21))
+            fig.tight_layout()
+            fig.savefig(qc_pdfs[sfx])
+            plt.close("all")
+
+    out = pd.concat(blocks, axis=1).sort_index()
+    count_cols = out.filter(like="count_").columns
+    # an ID present in only one of the two masks gets 0 for the other
+    out = out.fillna({c: 0 for c in out.columns})
+    out[count_cols] = out[count_cols].astype("int64")
+    out = out.join(centroids.round(2))
+    write_table(out, out_path)
+    return out.shape
 
 
-def merge(quant1_cell, quant2_cell, counts_nucleus, counts_cell, out_path):
-    """One row per CellID: cycle-1 + cycle-2 cell-mask intensities, morphology,
-    and FISH counts / summed peak intensity in the nucleus (_nuc) and cell (_cell)."""
-    q1 = pd.read_csv(quant1_cell, index_col="CellID")
-    q2 = pd.read_csv(quant2_cell, index_col="CellID").drop(columns=list(MORPHOLOGY))
-    if not q1.index.equals(q2.index):
-        raise ValueError("cycle-1 and cycle-2 quantification have different CellIDs")
-    # same marker name in both cycles -> keep both, suffix the cycle-2 one
-    q2 = q2.rename(columns={c: f"{c}_cycle2" for c in q2.columns if c in q1.columns})
-    fish = [
-        pd.read_parquet(counts_nucleus).add_suffix("_nuc"),
-        pd.read_parquet(counts_cell).add_suffix("_cell"),
-    ]
-    fish_cols = [c for f in fish for c in f.columns]
-    out = q1.join(q2).join(fish)
-    out[fish_cols] = out[fish_cols].fillna(0)
-    out.round(2).to_csv(out_path)
+def merge(fish_path, quant_paths, out_path, log=print):
+    """Existing quantification table(s) + FISH table, joined on CellID; rows are
+    the quantification table's. Fails if the table was not made with these masks."""
+    fish = read_table(fish_path)
+    tables = [read_table(p) for p in quant_paths]
+    q = tables[0]
+    for i, t in enumerate(tables[1:], 2):
+        if not t.index.sort_values().equals(q.index.sort_values()):
+            raise ValueError(
+                f"{quant_paths[i - 1]} has different CellIDs than {quant_paths[0]}"
+            )
+        t = t.drop(columns=[c for c in MORPHOLOGY if c in t.columns])
+        q = q.join(
+            t.rename(columns={c: f"{c}_{i}" for c in t.columns if c in q.columns})
+        )
+
+    unknown = q.index.difference(fish.index)
+    if len(unknown):
+        raise ValueError(
+            f"{len(unknown)} of {len(q)} CellIDs in the quantification table are not in "
+            f"the mask(s), e.g. {list(unknown[:5])}: the table was made with other masks"
+        )
+    if {"X_centroid", "Y_centroid"} <= set(q.columns):
+        f = fish.loc[q.index]
+        dist = np.hypot(
+            q["X_centroid"] - f["X_centroid"], q["Y_centroid"] - f["Y_centroid"]
+        )
+        med = float(np.nanmedian(dist))
+        if med > MAX_MEDIAN_CENTROID_DIST:
+            raise ValueError(
+                f"centroids in the quantification table are a median {med:.1f} px from the "
+                "mask's: the table was made with other masks"
+            )
+        log(f"  centroid check: median distance {med:.2f} px")
+    else:
+        log(
+            "  no X_centroid/Y_centroid in the quantification table: only CellIDs checked"
+        )
+    n_missing = len(fish.index.difference(q.index))
+    if n_missing:
+        log(
+            f"  note: {n_missing} objects in the mask(s) are not in the quantification table (left out)"
+        )
+
+    out = q.join(fish.drop(columns=["X_centroid", "Y_centroid"]))
+    write_table(out, out_path)
     return out.shape

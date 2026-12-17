@@ -33,15 +33,17 @@ COLORS = {
     "stale": "#f7d08a",
     "ready": "#bcd4f2",
     "waiting": "#e0e0e0",
+    "off": "#ffffff",
 }
 HINT = (
     "use {name} for the slide name and * as a wildcard, e.g. D:/data/{name}_*.ome.tiff"
 )
 
 
-def _to_text(v):
+def _to_text(v, kind=None):
+    sep = "; " if kind == "paths" else ", "
     return (
-        ", ".join(str(x) for x in v)
+        sep.join(str(x) for x in v)
         if isinstance(v, list)
         else ("" if v is None else str(v))
     )
@@ -51,6 +53,8 @@ def _from_text(text, kind):
     text = text.strip()
     if not text:
         return None
+    if kind == "paths":  # paths may contain spaces and commas: separate with ;
+        return [x.strip() for x in text.split(";") if x.strip()]
     items = [x for x in text.replace(",", " ").split()]
     if kind == "ints":
         return [int(x) for x in items]
@@ -89,13 +93,15 @@ class Window(QWidget):
         form = QFormLayout()
         self.fields = {}
         for key, (default, kind, help) in config.KEYS.items():
+            hint = HINT + ("; separate several files with ;" if kind == "paths" else "")
             edit = QLineEdit(
-                placeholderText=_to_text(default) or (HINT if kind == "path" else "")
+                placeholderText=_to_text(default)
+                or (hint if kind in ("path", "paths") else "")
             )
-            edit.setToolTip(help + ("\n" + HINT if kind == "path" else ""))
+            edit.setToolTip(help + ("\n" + hint if kind in ("path", "paths") else ""))
             row = QHBoxLayout()
             row.addWidget(edit, 1)
-            if kind in ("path", "dir"):
+            if kind in ("path", "paths", "dir"):
                 b = QPushButton("…")
                 b.setFixedWidth(30)
                 b.clicked.connect(lambda _, e=edit, k=kind: self.browse(e, k))
@@ -170,12 +176,13 @@ class Window(QWidget):
 
     # ---------------------------------------------------------------- file io
     def browse(self, edit, kind):
-        start = edit.text().split("{")[0] or str(pathlib.Path.home())
-        path = (
-            QFileDialog.getExistingDirectory(self, "Folder", start)
-            if kind == "dir"
-            else QFileDialog.getOpenFileName(self, "File", start)[0]
-        )
+        start = edit.text().split(";")[0].split("{")[0] or str(pathlib.Path.home())
+        if kind == "dir":
+            path = QFileDialog.getExistingDirectory(self, "Folder", start)
+        elif kind == "paths":
+            path = "; ".join(QFileDialog.getOpenFileNames(self, "Files", start)[0])
+        else:
+            path = QFileDialog.getOpenFileName(self, "File", start)[0]
         if path:
             edit.setText(path)
 
@@ -191,7 +198,7 @@ class Window(QWidget):
             return QMessageBox.critical(self, "Cannot read project", str(e))
         self.project.setText(str(path))
         for k, edit in self.fields.items():
-            edit.setText(_to_text(settings.get(k)))
+            edit.setText(_to_text(settings.get(k), config.KEYS[k][1]))
         self.slides.setPlainText("\n".join(names))
         self.override_note.setText(
             f"per-slide overrides in the file (kept on save): {', '.join(self.overrides)}"

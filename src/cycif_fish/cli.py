@@ -1,11 +1,11 @@
-"""cycif-fish: FISH spot counts + single-cell quantification for CyCIF + FISH slides.
+"""cycif-fish: FISH spot counts per cell for CyCIF + FISH slides.
 
   cycif-fish run    [project.toml] [--slides A B] [--steps ...] [--KEY VALUE ...]
   cycif-fish status [project.toml] [--slides A B] [--KEY VALUE ...]
   cycif-fish init   project.toml   [--slides A B] [--KEY VALUE ...]
   cycif-fish gui    [project.toml]
 
-Every project-file key is also a flag (--cycle1, --nucleus-mask, ...), so a
+Every project-file key is also a flag (--fish-image, --nucleus-mask, ...), so a
 single slide needs no file at all; with a file, flags override it.
 """
 
@@ -63,6 +63,7 @@ def parser():
             kw = {
                 "ints": dict(nargs="+", type=int),
                 "strs": dict(nargs="+"),
+                "paths": dict(nargs="+"),
                 "threshs": dict(nargs="+", type=_thresh),
                 "int": dict(type=int),
             }.get(kind, {})

@@ -1,18 +1,21 @@
-# Template: masks from mcmicro 2.0 (nf-core/mcmicro, segmentation = mccellpose).
-# mccellpose writes <outdir>/segmentation/mccellpose/<sample>_mask.ome.tif (cell)
-# and <sample>_nucleus_mask.ome.tif, with matching IDs.
+# Template: masks (and optionally quantification) from mcmicro 2.0
+# (nf-core/mcmicro, segmentation = mccellpose). mccellpose writes
+#   <outdir>/segmentation/mccellpose/<sample>_mask.ome.tif          (cell)
+#   <outdir>/segmentation/mccellpose/<sample>_nucleus_mask.ome.tif  (same IDs)
+# and MCQUANT writes <outdir>/quantification/mcquant/mccellpose/<sample>_<sample>_mask.csv
 # Paths: {name} = slide name, * = wildcard (must match exactly one file).
 # Relative paths are relative to this file.
 out = "D:/fish-project/cycif-fish"
-cycle1 = "D:/fish-project/cycle-1/{name}_*.ome.tiff"
-cycle2 = "D:/fish-project/cycle-2/{name}-cycle-2.ome.tif"
+fish_image = "D:/fish-project/cycle-2/{name}-cycle-2.ome.tif"
 nucleus_mask = "D:/fish-project/mcmicro/segmentation/mccellpose/{name}_nucleus_mask.ome.tif"
 cell_mask = "D:/fish-project/mcmicro/segmentation/mccellpose/{name}_mask.ome.tif"
 # new segmentation run -> new tag; old results stay next to the new ones
 seg_tag = "mccellpose"
-# optional; without them marker names come from the images
-# markers1 = "markers-cycle-1.csv"
-# markers2 = "markers-cycle-2.csv"
+# optional: existing quantification table(s), csv or parquet, made with the masks
+# above; without it you get the FISH table only. Several tables (e.g. one per
+# cycle) are joined on CellID.
+quant = ["D:/fish-project/mcmicro/quantification/mcquant/mccellpose/{name}_{name}_mask.csv"]
+table_format = "csv"  # or "parquet"
 dna_channel = 0
 spot_channels = [2, 3, 5]
 spot_names = ["CEP12", "MDM2", "CDK4"]

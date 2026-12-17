@@ -1,48 +1,72 @@
 # cycif-fish
 
-FISH spot counts and single-cell quantification for 2-cycle CyCIF + FISH slides:
-cycle-1 (CyCIF), cycle-2 (FISH, registered to cycle-1), plus nucleus and cell
-label masks from cycle-1 (usually mccellpose in mcmicro 2.0).
+FISH spot counts per cell for CyCIF + FISH slides. Inputs:
 
-For each slide it produces **one table, one row per cell**: cycle-1 and cycle-2
-mean intensities, morphology, and for each FISH probe the spot count and summed
-peak intensity in the nucleus (`_nuc`) and in the whole cell (`_cell`).
+* an image with the FISH channels, registered to the masks (e.g. cycle-2 of a 2-cycle slide)
+* one or two label masks: nucleus and/or cell, usually mccellpose from mcmicro 2.0
+* optional: an existing quantification table (e.g. mcmicro's MCQUANT csv), csv or parquet
+
+Standard quantification (mean intensities) is **not** done here; that is
+mcmicro's job. This tool adds FISH spots to it.
+
+## Outputs
+
+**FISH table**, `<slide>-fish.csv`: one row per object (every label in the masks),
+indexed by `CellID`. For each probe:
+
+| column | |
+|---|---|
+| `count_<probe>` | number of spots whose peak pixel is in the object |
+| `sum_peak_int_<probe>` | sum of the raw FISH intensity at those peak pixels |
+
+With both masks the columns come twice, `…_nuc` and `…_cell`; the masks must
+share IDs, as mccellpose's do. With one mask there is no suffix.
+`X_centroid`/`Y_centroid` are included, from the cell mask if given.
+
+**Merged table**, `<slide>-merged.csv`: only made when `quant` is set. It is
+the quantification table(s) with the FISH columns joined on `CellID`. Before
+joining it checks that the table was made with the same masks: every CellID
+must exist in the mask, and the table's centroids must lie within 5 px
+(median) of the mask's. If the check fails the step fails, so cells are never
+silently mismatched.
+
+`table_format = "parquet"` writes parquet instead of csv. Input tables can be
+either; the format is taken from the extension.
 
 ## Steps
 
-| step | input | what it does | where |
+| step | input | what it does | output in |
 |---|---|---|---|
-| `spots` | cycle-2 | Spotiflow spot detection + QC image (GPU, slowest) | `<out>/<slide>/spots/` |
-| `quant1` | cycle-1 + masks | mean intensity per cell and nucleus (mcquant) | `<out>/<slide>/<seg_tag>/quant/` |
-| `quant2` | cycle-2 + masks | same for cycle-2 | `…/quant/` |
-| `counts` | spots + masks | spots per nucleus and per cell, histograms | `…/counts/` |
-| `render` | spots + masks + counts | QC image: outlines colored by count (value = count + 1) | `…/<slide>-spots-qc-counts.ome.tif` |
-| `merge` | quant + counts | **the result**: `<slide>-<seg_tag>-merged.csv` | `…/` |
+| `spots` | FISH image | Spotiflow spot detection + QC image (GPU, ~30 min/slide) | `<out>/<slide>/spots/` |
+| `fish` | spots + masks | the FISH table + count histograms | `<out>/<slide>/<seg_tag>/` |
+| `render` | spots + masks + FISH table | QC image: outlines colored by count (value = count + 1) | `<out>/<slide>/<seg_tag>/` |
+| `merge` | FISH table + `quant` | the merged table; `off` when `quant` is not set | `<out>/<slide>/<seg_tag>/` |
 
-Spot detection does not depend on the masks, so it runs once per slide.
+Spot detection does not depend on the masks, so it runs once per slide and is
+reused for every segmentation version.
 
 ## How runs work: run any time, again and again
 
 `cycif-fish run` looks at every slide and step and:
 
 * **skips** steps that are done,
-* **waits** on steps whose inputs don't exist yet (no cycle-2 image yet, masks
+* **waits** on steps whose inputs don't exist yet (no FISH image yet, masks
   not made yet), and runs what it can,
-* **re-runs** steps whose inputs changed (a mask was replaced, a threshold
-  changed), and everything downstream of them.
+* **re-runs** steps whose inputs changed (a mask or table was replaced, a
+  threshold changed), and everything downstream of them.
 
 So just run it again whenever something new arrives. `cycif-fish status` (or
-the GUI) shows `done / stale / ready / waiting` for every slide and step, and
-says what each waiting step is missing.
+the GUI) shows `done / stale / ready / waiting / off` for every slide and step,
+and says what each waiting step is missing.
 
 ### Updating the segmentation
 
-* **New segmentation version** (new method, new parameters): point
-  `nucleus_mask`/`cell_mask` at the new masks and set a new `seg_tag`. Results
-  go to `<out>/<slide>/<new tag>/` next to the old ones. Spots are reused.
-* **Masks overwritten in place**, e.g. mcmicro re-run into the same folder: same
-  tag, just run again. The changed masks are detected and everything that
-  used them is redone.
+* **New segmentation version** (new method, new parameters): point the masks
+  and `quant` at the new files and set a new `seg_tag`. Results go to
+  `<out>/<slide>/<new tag>/` next to the old ones; spots are reused.
+* **Files overwritten in place**, e.g. mcmicro re-run into the same folder: same
+  tag, just run again. The changed files are detected and everything that used
+  them is redone.
 
 ## Install (once)
 
@@ -76,8 +100,9 @@ after `pixi run`.
 
 ```
 pixi run cycif-fish run --slides SLIDE3 --out D:/out ^
-    --cycle1 D:/SLIDE3.ome.tiff --cycle2 D:/SLIDE3-cycle-2.ome.tif ^
-    --nucleus-mask D:/seg/SLIDE3_nucleus_mask.ome.tif --cell-mask D:/seg/SLIDE3_mask.ome.tif
+    --fish-image D:/SLIDE3-cycle-2.ome.tif ^
+    --nucleus-mask D:/seg/SLIDE3_nucleus_mask.ome.tif --cell-mask D:/seg/SLIDE3_mask.ome.tif ^
+    --quant D:/quant/SLIDE3_SLIDE3_mask.csv
 ```
 
 With a project file, flags override it, e.g. `--seg-tag test --prob-thresh default 0.5 0.4`.
@@ -94,7 +119,7 @@ o2/submit.sh /n/scratch/users/x/xx123/fish/project.toml
 This submits a GPU array job for `spots` and, after it, a CPU array job for the
 other steps; one task per slide. Logs go to `logs/` next to the project file.
 Resources can be changed with environment variables, e.g.
-`GPU_TIME=0-12:00 CPU_MEM=128G o2/submit.sh …`. Re-submitting only redoes what is
+`GPU_TIME=0-12:00 CPU_MEM=96G o2/submit.sh …`. Re-submitting only redoes what is
 not done.
 
 ## Project file
@@ -107,25 +132,28 @@ slide waits. `[overrides.<slide>]` changes settings for one slide.
 | key | default | |
 |---|---|---|
 | `out` | | output folder |
-| `cycle1`, `cycle2` | | images; cycle-2 registered to cycle-1 (same pixel grid) |
-| `nucleus_mask`, `cell_mask` | | label masks with matching IDs (mccellpose: `{name}_nucleus_mask.ome.tif`, `{name}_mask.ome.tif`) |
+| `fish_image` | | image with the FISH channels, same pixel grid as the masks |
+| `nucleus_mask`, `cell_mask` | | label masks; one or both (both: same IDs) |
 | `seg_tag` | `mccellpose` | name of the segmentation version |
-| `markers1`, `markers2` | channel names from the image | marker-name csv (`marker_name` column, or one name per line) |
-| `dna_channel` | `0` | DNA channel in cycle-2 (QC image only) |
-| `spot_channels` | `[2, 3, 5]` | FISH channels in cycle-2, **0-based** |
+| `quant` | none | existing quantification table(s), csv/parquet, made with these masks; several are joined on CellID (repeated marker names get `_2`, …) |
+| `table_format` | `csv` | `csv` or `parquet` |
+| `dna_channel` | `0` | DNA channel in the FISH image (QC image only) |
+| `spot_channels` | `[2, 3, 5]` | FISH channels, **0-based** |
 | `spot_names` | `["CEP12", "MDM2", "CDK4"]` | |
 | `prob_thresh` | `["default", 0.4, 0.4]` | Spotiflow threshold per channel; lower = more spots |
 | `model` | `hybiss` | Spotiflow pretrained model |
 
+In the GUI, separate several `quant` files with `;`.
+
 ## Needs
 
 * NVIDIA GPU for `spots` (8 GB is enough). CPU works but is very slow.
-* RAM: about 32 GB for a full TMA slide (each mask is loaded whole); 64 GB is comfortable.
-* Disk: about 15 GB of output per slide, mostly the two QC images.
+* RAM: about 16 GB for a full TMA slide (a mask is loaded whole); 32 GB is comfortable.
+* Disk: about 13 GB of output per slide, almost all of it the two QC images.
 
 ## Provenance
 
 The steps come from an earlier in-house FISH analysis (mcmicro-FISH, then
 standalone scripts). They use the same Spotiflow version,
-model, thresholds and assignment rules. `quant.py` is a port of mcquant
-(labsyspharm/quantification), mean intensity only.
+model, thresholds and assignment rules; validated against those outputs on
+SLIDE3.

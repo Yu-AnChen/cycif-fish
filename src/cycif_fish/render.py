@@ -1,13 +1,14 @@
-"""QC image: spot QC channels + cell outlines colored by spot count
+"""QC image: spot QC channels + object outlines colored by spot count
 (from 05-render-count-mask.py). View in napari / QuPath / Minerva;
 outline value = count + 1 (0 is background)."""
 
 import numpy as np
-import pandas as pd
 import scipy.ndimage as ndi
 import skimage.morphology
 
-# cells without any spot are not in the counts table: render as count 0 (+1)
+from .counts import read_table
+
+# objects not in the FISH table: render as count 0 (+1)
 MISSING_VALUE = 1
 
 
@@ -28,11 +29,12 @@ def _recolor(mask, indexer):
     return out
 
 
-def render(qc_img, masks, counts, out_path):
-    """masks / counts: {suffix: path}, e.g. {"_nuc": nucleus mask, "_cell": cell mask}."""
+def render(qc_img, masks, fish_path, out_path):
+    """masks: {suffix: mask path} as in counts.fish_table()."""
     import ome_types
     import palom
 
+    fish = read_table(fish_path)
     reader = palom.reader.OmePyramidReader(qc_img)
     mosaics = [reader.pyramid[0]]
     names = [
@@ -41,16 +43,14 @@ def render(qc_img, masks, counts, out_path):
     for sfx, mask_path in masks.items():
         level0 = palom.reader.OmePyramidReader(mask_path).pyramid[0].squeeze()
         contour = level0.map_blocks(mask_to_contour, dtype=level0.dtype)
-        df = (
-            pd.read_parquet(counts[sfx]).filter(like="count").round().astype("uint16")
-            + 1
-        )
-        for col in df.columns:
+        cols = [c for c in fish.columns if c.startswith("count_") and c.endswith(sfx)]
+        df = fish[cols].round().astype("uint16") + 1
+        for col in cols:
             idx = np.full(df.index.max() + 1, MISSING_VALUE, dtype="uint16")
             idx[df.index.values] = df[col].values
             idx[0] = 0
             mosaics.append(contour.map_blocks(_recolor, indexer=idx, dtype="uint16"))
-            names.append(f"{col}{sfx}")
+            names.append(col)
     palom.pyramid.write_pyramid(
         mosaics,
         output_path=out_path,
