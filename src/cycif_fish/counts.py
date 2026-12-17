@@ -23,14 +23,20 @@ def count(spot_tables, mask_path, out_path, qc_pdf):
     """spot_tables: {spot_name: parquet}. Index = mask label; cells without
     spots are absent here and filled with 0 in merge()."""
     import matplotlib
+
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
 
     mask = tifffile.imread(mask_path)
     dfs = [assign_spots(p, mask, n) for n, p in spot_tables.items()]
-    df = functools.reduce(
-        lambda l, r: pd.merge(l, r, left_index=True, right_index=True, how="outer"), dfs
-    ).fillna(0).round(2)
+    df = (
+        functools.reduce(
+            lambda l, r: pd.merge(l, r, left_index=True, right_index=True, how="outer"),
+            dfs,
+        )
+        .fillna(0)
+        .round(2)
+    )
     df.to_parquet(out_path)
 
     with plt.rc_context({"font.size": 6}):

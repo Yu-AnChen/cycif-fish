@@ -30,14 +30,25 @@ def layout(s):
     spots, seg = root / "spots", root / s["seg_tag"]
     n = s["name"]
     return {
-        "spot_tables": {sn: spots / f"{n}-spots-{sn}.parquet" for sn in s["spot_names"]},
+        "spot_tables": {
+            sn: spots / f"{n}-spots-{sn}.parquet" for sn in s["spot_names"]
+        },
         "spot_mask": spots / f"{n}-spots.ome.tif",
         "spot_qc": spots / f"{n}-spots-qc.ome.tif",
         "spot_params": spots / f"{n}-spots-params.json",
-        "quant1": {k: seg / "quant" / f"{n}-cycle-1-{k}.csv" for k in ("cell", "nucleus")},
-        "quant2": {k: seg / "quant" / f"{n}-cycle-2-{k}.csv" for k in ("cell", "nucleus")},
-        "counts": {k: seg / "counts" / f"{n}-counts-{k}.parquet" for k in ("nucleus", "cell")},
-        "counts_qc": {k: seg / "counts" / f"{n}-counts-{k}-histogram.pdf" for k in ("nucleus", "cell")},
+        "quant1": {
+            k: seg / "quant" / f"{n}-cycle-1-{k}.csv" for k in ("cell", "nucleus")
+        },
+        "quant2": {
+            k: seg / "quant" / f"{n}-cycle-2-{k}.csv" for k in ("cell", "nucleus")
+        },
+        "counts": {
+            k: seg / "counts" / f"{n}-counts-{k}.parquet" for k in ("nucleus", "cell")
+        },
+        "counts_qc": {
+            k: seg / "counts" / f"{n}-counts-{k}-histogram.pdf"
+            for k in ("nucleus", "cell")
+        },
         "render": seg / f"{n}-spots-qc-counts.ome.tif",
         "merged": seg / f"{n}-{s['seg_tag']}-merged.csv",
         "stamps": {"spots": spots / ".stamps", "seg": seg / ".stamps"},
@@ -55,37 +66,74 @@ def plan(s):
     return {
         "spots": (
             ["cycle2"],
-            [*p["spot_tables"].values(), p["spot_mask"], p["spot_qc"], p["spot_params"]],
+            [
+                *p["spot_tables"].values(),
+                p["spot_mask"],
+                p["spot_qc"],
+                p["spot_params"],
+            ],
             {k: s[k] for k in spot_keys},
-            lambda: spots.detect(s["cycle2"], p, s["spot_channels"], s["spot_names"],
-                                 s["dna_channel"], s["prob_thresh"], s["model"]),
+            lambda: spots.detect(
+                s["cycle2"],
+                p,
+                s["spot_channels"],
+                s["spot_names"],
+                s["dna_channel"],
+                s["prob_thresh"],
+                s["model"],
+            ),
         ),
         "quant1": (
-            ["cycle1", "cell_mask", "nucleus_mask", *(["markers1"] if s["patterns"]["markers1"] else [])],
-            list(p["quant1"].values()), {},
+            [
+                "cycle1",
+                "cell_mask",
+                "nucleus_mask",
+                *(["markers1"] if s["patterns"]["markers1"] else []),
+            ],
+            list(p["quant1"].values()),
+            {},
             lambda: quant.quantify(s["cycle1"], masks, p["quant1"], s["markers1"]),
         ),
         "quant2": (
-            ["cycle2", "cell_mask", "nucleus_mask", *(["markers2"] if s["patterns"]["markers2"] else [])],
-            list(p["quant2"].values()), {},
+            [
+                "cycle2",
+                "cell_mask",
+                "nucleus_mask",
+                *(["markers2"] if s["patterns"]["markers2"] else []),
+            ],
+            list(p["quant2"].values()),
+            {},
             lambda: quant.quantify(s["cycle2"], masks, p["quant2"], s["markers2"]),
         ),
         "counts": (
             [*p["spot_tables"].values(), "cell_mask", "nucleus_mask"],
-            [*p["counts"].values(), *p["counts_qc"].values()], {},
-            lambda: [counts.count(p["spot_tables"], masks[k], p["counts"][k], p["counts_qc"][k])
-                     for k in ("nucleus", "cell")],
+            [*p["counts"].values(), *p["counts_qc"].values()],
+            {},
+            lambda: [
+                counts.count(
+                    p["spot_tables"], masks[k], p["counts"][k], p["counts_qc"][k]
+                )
+                for k in ("nucleus", "cell")
+            ],
         ),
         "render": (
             [p["spot_qc"], "cell_mask", "nucleus_mask", *p["counts"].values()],
-            [p["render"]], {},
-            lambda: render.render(p["spot_qc"], {"_nuc": masks["nucleus"], "_cell": masks["cell"]},
-                                  {"_nuc": p["counts"]["nucleus"], "_cell": p["counts"]["cell"]}, p["render"]),
+            [p["render"]],
+            {},
+            lambda: render.render(
+                p["spot_qc"],
+                {"_nuc": masks["nucleus"], "_cell": masks["cell"]},
+                {"_nuc": p["counts"]["nucleus"], "_cell": p["counts"]["cell"]},
+                p["render"],
+            ),
         ),
         "merge": (
             [p["quant1"]["cell"], p["quant2"]["cell"], *p["counts"].values()],
-            [p["merged"]], {},
-            lambda: print(f"  {counts.merge(p['quant1']['cell'], p['quant2']['cell'], p['counts']['nucleus'], p['counts']['cell'], p['merged'])} (cells, columns)"),
+            [p["merged"]],
+            {},
+            lambda: print(
+                f"  {counts.merge(p['quant1']['cell'], p['quant2']['cell'], p['counts']['nucleus'], p['counts']['cell'], p['merged'])} (cells, columns)"
+            ),
         ),
     }
 
@@ -167,5 +215,9 @@ def status_table(slides):
     notes = []
     for r in rows:
         lines.append(f"{r[0]:{w}}  " + "  ".join(f"{x[0]:8}" for x in r[1:]))
-        notes += [f"  {r[0]} {st}: {x[1]}" for st, x in zip(STEPS, r[1:]) if x[0] in ("waiting", "stale")]
+        notes += [
+            f"  {r[0]} {st}: {x[1]}"
+            for st, x in zip(STEPS, r[1:])
+            if x[0] in ("waiting", "stale")
+        ]
     return "\n".join(lines + ([""] + notes if notes else []))

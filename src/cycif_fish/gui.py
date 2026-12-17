@@ -7,19 +7,44 @@ import sys
 from PySide6.QtCore import QProcess, QProcessEnvironment, Qt
 from PySide6.QtGui import QColor, QFont
 from PySide6.QtWidgets import (
-    QApplication, QCheckBox, QFileDialog, QFormLayout, QGroupBox, QHBoxLayout,
-    QHeaderView, QLabel, QLineEdit, QMessageBox, QPlainTextEdit, QPushButton,
-    QSplitter, QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget,
+    QApplication,
+    QCheckBox,
+    QFileDialog,
+    QFormLayout,
+    QGroupBox,
+    QHBoxLayout,
+    QHeaderView,
+    QLabel,
+    QLineEdit,
+    QMessageBox,
+    QPlainTextEdit,
+    QPushButton,
+    QSplitter,
+    QTableWidget,
+    QTableWidgetItem,
+    QVBoxLayout,
+    QWidget,
 )
 
 from . import config, pipeline
 
-COLORS = {"done": "#b7e1b0", "stale": "#f7d08a", "ready": "#bcd4f2", "waiting": "#e0e0e0"}
-HINT = "use {name} for the slide name and * as a wildcard, e.g. D:/data/{name}_*.ome.tiff"
+COLORS = {
+    "done": "#b7e1b0",
+    "stale": "#f7d08a",
+    "ready": "#bcd4f2",
+    "waiting": "#e0e0e0",
+}
+HINT = (
+    "use {name} for the slide name and * as a wildcard, e.g. D:/data/{name}_*.ome.tiff"
+)
 
 
 def _to_text(v):
-    return ", ".join(str(x) for x in v) if isinstance(v, list) else ("" if v is None else str(v))
+    return (
+        ", ".join(str(x) for x in v)
+        if isinstance(v, list)
+        else ("" if v is None else str(v))
+    )
 
 
 def _from_text(text, kind):
@@ -51,7 +76,11 @@ class Window(QWidget):
         top = QHBoxLayout()
         top.addWidget(QLabel("Project"))
         top.addWidget(self.project, 1)
-        for label, fn in [("Open…", self.open), ("Save as…", self.save_as), ("Save", self.save)]:
+        for label, fn in [
+            ("Open…", self.open),
+            ("Save as…", self.save_as),
+            ("Save", self.save),
+        ]:
             b = QPushButton(label)
             b.clicked.connect(fn)
             top.addWidget(b)
@@ -60,7 +89,9 @@ class Window(QWidget):
         form = QFormLayout()
         self.fields = {}
         for key, (default, kind, help) in config.KEYS.items():
-            edit = QLineEdit(placeholderText=_to_text(default) or (HINT if kind == "path" else ""))
+            edit = QLineEdit(
+                placeholderText=_to_text(default) or (HINT if kind == "path" else "")
+            )
             edit.setToolTip(help + ("\n" + HINT if kind == "path" else ""))
             row = QHBoxLayout()
             row.addWidget(edit, 1)
@@ -71,12 +102,16 @@ class Window(QWidget):
                 row.addWidget(b)
             form.addRow(QLabel(key, toolTip=help), row)
             self.fields[key] = edit
-        self.slides = QPlainTextEdit(placeholderText="one slide name per line, e.g. SLIDE3")
+        self.slides = QPlainTextEdit(
+            placeholderText="one slide name per line, e.g. SLIDE3"
+        )
         self.slides.setMaximumHeight(70)
         form.addRow("slides", self.slides)
         self.override_note = QLabel()
         form.addRow("", self.override_note)
-        settings_box = QGroupBox("Settings (hover a name for help; empty = default shown in grey)")
+        settings_box = QGroupBox(
+            "Settings (hover a name for help; empty = default shown in grey)"
+        )
         settings_box.setLayout(form)
 
         # actions
@@ -86,7 +121,9 @@ class Window(QWidget):
             cb = QCheckBox(st, checked=True, toolTip=pipeline.STEP_HELP[st])
             self.step_boxes[st] = cb
             actions.addWidget(cb)
-        self.force = QCheckBox("force", toolTip="re-run the selected steps even if up to date")
+        self.force = QCheckBox(
+            "force", toolTip="re-run the selected steps even if up to date"
+        )
         actions.addWidget(self.force)
         actions.addStretch()
         self.btn_status = QPushButton("Check status")
@@ -102,8 +139,13 @@ class Window(QWidget):
         self.table.setHorizontalHeaderLabels(pipeline.STEPS)
         self.table.horizontalHeader().setSectionResizeMode(QHeaderView.Stretch)
         self.table.setEditTriggers(QTableWidget.NoEditTriggers)
-        legend = QLabel("  ".join(f'<span style="background:{c}">&nbsp;{s}&nbsp;</span>' for s, c in COLORS.items())
-                        + "  — hover a cell for details")
+        legend = QLabel(
+            "  ".join(
+                f'<span style="background:{c}">&nbsp;{s}&nbsp;</span>'
+                for s, c in COLORS.items()
+            )
+            + "  — hover a cell for details"
+        )
         self.log = QPlainTextEdit(readOnly=True)
         self.log.setFont(QFont("Consolas", 9))
 
@@ -129,8 +171,11 @@ class Window(QWidget):
     # ---------------------------------------------------------------- file io
     def browse(self, edit, kind):
         start = edit.text().split("{")[0] or str(pathlib.Path.home())
-        path = (QFileDialog.getExistingDirectory(self, "Folder", start) if kind == "dir"
-                else QFileDialog.getOpenFileName(self, "File", start)[0])
+        path = (
+            QFileDialog.getExistingDirectory(self, "Folder", start)
+            if kind == "dir"
+            else QFileDialog.getOpenFileName(self, "File", start)[0]
+        )
         if path:
             edit.setText(path)
 
@@ -149,7 +194,10 @@ class Window(QWidget):
             edit.setText(_to_text(settings.get(k)))
         self.slides.setPlainText("\n".join(names))
         self.override_note.setText(
-            f"per-slide overrides in the file (kept on save): {', '.join(self.overrides)}" if self.overrides else "")
+            f"per-slide overrides in the file (kept on save): {', '.join(self.overrides)}"
+            if self.overrides
+            else ""
+        )
         self.refresh()
 
     def collect(self):
@@ -172,7 +220,9 @@ class Window(QWidget):
         return True
 
     def save_as(self):
-        path = QFileDialog.getSaveFileName(self, "Save project file", self.project.text(), "TOML (*.toml)")[0]
+        path = QFileDialog.getSaveFileName(
+            self, "Save project file", self.project.text(), "TOML (*.toml)"
+        )[0]
         if path:
             self.project.setText(path)
             return self.save()
@@ -213,7 +263,12 @@ class Window(QWidget):
         env.insert("PYTHONUNBUFFERED", "1")
         self.proc.setProcessEnvironment(env)
         self.proc.readyReadStandardOutput.connect(
-            lambda: self.log.appendPlainText(bytes(self.proc.readAllStandardOutput()).decode(errors="replace").rstrip()))
+            lambda: self.log.appendPlainText(
+                bytes(self.proc.readAllStandardOutput())
+                .decode(errors="replace")
+                .rstrip()
+            )
+        )
         self.proc.finished.connect(self.finished)
         self.proc.start(sys.executable, args)
         self.btn_run.setEnabled(False)

@@ -21,8 +21,17 @@ MORPHOLOGY = {
     "Extent": "extent",
     "Orientation": "orientation",
 }
-MORPH_PROPS = ["label", "centroid", "area", "major_axis_length", "minor_axis_length",
-               "eccentricity", "solidity", "extent", "orientation"]
+MORPH_PROPS = [
+    "label",
+    "centroid",
+    "area",
+    "major_axis_length",
+    "minor_axis_length",
+    "eccentricity",
+    "solidity",
+    "extent",
+    "orientation",
+]
 
 
 def n_channels(image):
@@ -43,12 +52,18 @@ def channel_names(image, markers_csv=None):
             raise ValueError(f"{markers_csv} must have a marker_name column")
     else:
         import ome_types
+
         channels = ome_types.from_tiff(image).images[0].pixels.channels
         names = [c.name or f"channel_{i}" for i, c in enumerate(channels)]
     names = [str(n) for n in names]
     if len(names) != n_channels(image):
-        raise ValueError(f"{len(names)} marker names but {n_channels(image)} channels in {image}")
-    return [n if names.count(n) == 1 else f"{n}_{names[:i].count(n) + 1}" for i, n in enumerate(names)]
+        raise ValueError(
+            f"{len(names)} marker names but {n_channels(image)} channels in {image}"
+        )
+    return [
+        n if names.count(n) == 1 else f"{n}_{names[:i].count(n) + 1}"
+        for i, n in enumerate(names)
+    ]
 
 
 def quantify(image, masks, outputs, markers_csv=None):
@@ -59,7 +74,11 @@ def quantify(image, masks, outputs, markers_csv=None):
     for z, name in enumerate(names):
         img = tifffile.imread(image, key=z)
         for k, m in loaded.items():
-            means[k].append(skimage.measure.regionprops_table(m, img, properties=("intensity_mean",))["intensity_mean"])
+            means[k].append(
+                skimage.measure.regionprops_table(
+                    m, img, properties=("intensity_mean",)
+                )["intensity_mean"]
+            )
         print(f"  channel {z + 1}/{len(names)} {name}", flush=True)
     for k, m in loaded.items():
         props = skimage.measure.regionprops_table(m, properties=MORPH_PROPS)
