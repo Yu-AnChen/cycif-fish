@@ -6,7 +6,7 @@ Run things with `pixi run cycif-fish ...` from the repo root.
 Scope: FISH spots -> per-object FISH table (+ optional merge with an existing
 quantification table). Standard mean-intensity quantification is mcmicro's job, not this tool's.
 
-- `config.py`: `KEYS` is the single list of settings. It drives the CLI flags, the GUI form and `init`; add a setting there.
+- `config.py`: `KEYS` is the single list of settings. It drives the CLI flags and the GUI form; add a setting there.
 - `pipeline.py`: the steps (`plan`), output layout (`layout`) and change detection (`.stamps/<step>.json` = input size/mtime + settings).
   A step waits until user inputs exist and the upstream steps it uses are `done`. `merge` is `off` without `quant`.
 - `spots.py`, `counts.py` (FISH table, merge + mask-consistency checks), `render.py`: the image processing.

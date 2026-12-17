@@ -90,7 +90,6 @@ streams in the window.
 pixi run cycif-fish status project.toml
 pixi run cycif-fish run    project.toml
 pixi run cycif-fish run    project.toml --slides SLIDE3 --steps spots
-pixi run cycif-fish init   new-project.toml --out D:/out --slides LSP1 LSP2
 ```
 
 To run from outside the repo, add `--manifest-path C:/path/to/cycif-fish/pyproject.toml`

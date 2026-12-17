@@ -2,7 +2,6 @@
 
   cycif-fish run    [project.toml] [--slides A B] [--steps ...] [--KEY VALUE ...]
   cycif-fish status [project.toml] [--slides A B] [--KEY VALUE ...]
-  cycif-fish init   project.toml   [--slides A B] [--KEY VALUE ...]
   cycif-fish gui    [project.toml]
 
 Every project-file key is also a flag (--fish-image, --nucleus-mask, ...), so a
@@ -29,14 +28,11 @@ def parser():
     cmds = {
         "run": "run every step whose inputs are ready and whose outputs are missing or out of date",
         "status": "show what is done, out of date, ready, or waiting for inputs",
-        "init": "write a project file from the defaults + given flags",
         "gui": "open the GUI",
     }
     for cmd, help in cmds.items():
         p = sub.add_parser(cmd, help=help, description=help)
-        p.add_argument(
-            "project", nargs="?" if cmd != "init" else None, help="project .toml file"
-        )
+        p.add_argument("project", nargs="?", help="project .toml file")
         if cmd == "gui":
             continue
         p.add_argument(
@@ -97,11 +93,6 @@ def main(argv=None):
         return gui(args.project)
 
     settings, names, overrides = load(args)
-    if args.cmd == "init":
-        full = {k: d for k, (d, _, _) in config.KEYS.items()} | settings
-        config.write(args.project, full, names, overrides)
-        print(f"wrote {args.project}")
-        return 0
     if not names:
         sys.exit(
             "no slides: list them in the project file (slides = [...]) or pass --slides"

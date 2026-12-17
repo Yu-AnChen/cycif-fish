@@ -9,7 +9,7 @@ import pathlib
 import tomli
 import tomli_w
 
-# key: (default, kind, help) -- the single source for CLI flags, GUI fields and `init`
+# key: (default, kind, help) -- the single source for CLI flags and GUI fields
 KEYS = {
     "out": (None, "dir", "output folder; one subfolder per slide"),
     "fish_image": (

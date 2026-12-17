@@ -40,7 +40,6 @@ def layout(s):
         "spot_tables": {
             sn: spots / f"{n}-spots-{sn}.parquet" for sn in s["spot_names"]
         },
-        "spot_mask": spots / f"{n}-spots.ome.tif",
         "spot_qc": spots / f"{n}-spots-qc.ome.tif",
         "spot_params": spots / f"{n}-spots-params.json",
         "fish": seg / f"{n}-fish.{fmt}",
@@ -65,7 +64,6 @@ def plan(s):
             ["fish_image"],
             [
                 *p["spot_tables"].values(),
-                p["spot_mask"],
                 p["spot_qc"],
                 p["spot_params"],
             ],

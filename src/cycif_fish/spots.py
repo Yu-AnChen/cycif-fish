@@ -53,17 +53,6 @@ def detect(
         n_spots[name] = len(df)
 
     peaks = da.from_zarr(masks_peak, name=False)
-    palom.pyramid.write_pyramid(
-        [peaks.astype("uint8")],
-        out["spot_mask"],
-        pixel_size=reader.pixel_size,
-        channel_names=[list(spot_names)],
-        downscale_factor=2,
-        tile_size=1024,
-        save_RAM=True,
-        compression="zlib",
-        is_mask=True,
-    )
 
     # QC image: DNA, raw FISH channels, dilated spot markers
     mosaics, names = [reader.pyramid[0][dna_channel]], ["DNA"]
