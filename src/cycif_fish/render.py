@@ -19,10 +19,6 @@ def mask_to_contour(mask):
     )
 
 
-def _recolor(mask, indexer):
-    return indexer[mask]
-
-
 def render(qc_img, masks, fish_paths, out_path):
     """masks, fish_paths: {mask stem: path}; one count channel per mask and probe,
     named <mask stem>:count_<probe>."""
@@ -43,7 +39,7 @@ def render(qc_img, masks, fish_paths, out_path):
         for col in cols:
             idx = np.zeros(df.index.max() + 1, dtype="uint16")
             idx[df.index.values] = df[col].values
-            mosaics.append(contour.map_blocks(_recolor, indexer=idx, dtype="uint16"))
+            mosaics.append(contour.map_blocks(idx.__getitem__, dtype="uint16"))
             names.append(f"{k}:{col}")
     palom.pyramid.write_pyramid(
         mosaics,

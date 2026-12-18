@@ -49,24 +49,17 @@ def detect(img_path, out, spot_channels, spot_names, prob_thresh, model_name):
         "prob_thresh_model_default": model_default,
     }
 
-    masks_peak = zarr.zeros(imgs.shape, chunks=imgs.chunksize, dtype="bool")
     n_spots = {}
     for ii, (img, name) in enumerate(zip(imgs, spot_names)):
         print(f"  detecting {name} (channel {spot_channels[ii]})", flush=True)
         coords, details = model.predict(
             img, subpix=False, min_distance=1, prob_thresh=thresh[ii]
         )
-        coords = np.int32(coords)
-        masks_peak.vindex[ii, coords.T[0], coords.T[1]] = True
-
-        df = pd.DataFrame()
-        df[["Y", "X"]] = coords.astype("int32")
+        df = pd.DataFrame(np.int32(coords), columns=["Y", "X"])
         df["prob_spotiflow"] = details.prob.astype("float32")
-        # spotiflow coordinates are unsorted; boolean indexing below is row-major
+        # spotiflow coordinates are unsorted; tables are in row-major order
         df.sort_values(["Y", "X"], inplace=True)
-        df["channel_intensity"] = img[
-            da.from_zarr(masks_peak, name=False)[ii]
-        ].compute()
+        df["channel_intensity"] = img.vindex[df["Y"].values, df["X"].values].compute()
         n_spots[name] = len(df)
         write_table(
             df,

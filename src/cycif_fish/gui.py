@@ -54,7 +54,7 @@ def _from_text(text, kind):
         return None
     if kind == "paths":  # paths may contain spaces and commas: separate with ;
         return [x.strip() for x in text.split(";") if x.strip()]
-    items = [x for x in text.replace(",", " ").split()]
+    items = text.replace(",", " ").split()
     if kind == "ints":
         return [int(x) for x in items]
     if kind == "strs":

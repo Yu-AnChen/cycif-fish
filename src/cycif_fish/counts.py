@@ -21,38 +21,28 @@ from . import __version__
 
 
 def read_table(path):
-    path = str(path)
-    df = (
-        pd.read_parquet(path)
-        if path.endswith((".parquet", ".pq"))
-        else pd.read_csv(path)
-    )
-    if "CellID" in df.columns:
-        df = df.set_index("CellID")
-    elif df.index.name != "CellID":
-        raise ValueError(f"{path}: no CellID column")
-    return df
+    """a FISH table written by write_table, indexed by CellID"""
+    if str(path).endswith(".parquet"):
+        return pd.read_parquet(path)
+    return pd.read_csv(path, index_col="CellID")
 
 
 META_KEY = b"cycif_fish"
 
 
-def write_table(df, path, meta=None):
+def write_table(df, path, meta):
     """csv or parquet by extension; parquet also stores `meta` (settings, inputs)."""
     path = str(path)
     if not path.endswith(".parquet"):
         return df.to_csv(path)
     t = pa.Table.from_pandas(df)
-    if meta:
-        t = t.replace_schema_metadata(
-            {**t.schema.metadata, META_KEY: json.dumps(meta).encode()}
-        )
-    pq.write_table(t, path)
+    meta = {**t.schema.metadata, META_KEY: json.dumps(meta).encode()}
+    pq.write_table(t.replace_schema_metadata(meta), path)
 
 
 def read_meta(path):
     """What write_table stored; {} for csv or tables from elsewhere."""
-    if not str(path).endswith((".parquet", ".pq")):
+    if not str(path).endswith(".parquet"):
         return {}
     m = pq.read_schema(path).metadata or {}
     return json.loads(m.get(META_KEY, b"{}"))

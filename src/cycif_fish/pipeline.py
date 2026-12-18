@@ -236,16 +236,7 @@ def write_sheet(jobs):
             continue
         buf = io.StringIO()
         w = csv.writer(buf, lineterminator="\n")
-        w.writerow(
-            [
-                "sample",
-                "registered_image",
-                "mask",
-                "segmenter",
-                "fish_image",
-                "fish_table",
-            ]
-        )
+        w.writerow(config.SHEET_COLUMNS + ["fish_table"])
         w.writerows(
             [
                 [os.path.abspath(x) if isinstance(x, os.PathLike) else x for x in r]

@@ -212,7 +212,7 @@ def jobs(settings, names, overrides=None, flags=None, base=None):
             for n, d in overrides.items()
         }
     defaults = {k: d for k, (d, _, _) in KEYS.items()}
-    given = {k: v for k, v in settings.items() if v is not None}
+    given = settings  # TOML has no null; the GUI leaves out empty fields
     flags = {k: v for k, v in flags.items() if v is not None}
     sheet = (given | flags).get("sample_sheet")
     if sheet:
