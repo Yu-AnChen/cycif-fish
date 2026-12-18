@@ -21,14 +21,15 @@ indexed by `CellID`. For each probe:
 
 With both masks the columns come twice, `…_nuc` and `…_cell`; the masks must
 share IDs, as mccellpose's do. With one mask there is no suffix.
-`X_centroid`/`Y_centroid` are included, from the cell mask if given.
+`X_centroid`/`Y_centroid` of each mask are included (suffixed the same way).
 
 **Merged table**, `<slide>-merged.csv`: only made when `quant` is set. It is
 the quantification table(s) with the FISH columns joined on `CellID`. Before
-joining it checks that the table was made with the same masks: every CellID
-must exist in the mask, and the table's centroids must lie within 5 px
-(median) of the mask's. If the check fails the step fails, so cells are never
-silently mismatched.
+joining it checks that each table was made with these masks: every CellID must
+exist in the mask(s), and at least 95% of the table's centroids must lie within
+3 px of one mask's (nucleus or cell, so a table from either passes). If a check
+fails the step fails, so cells are never silently mismatched. Several tables
+must have the same CellIDs.
 
 `table_format = "parquet"` writes parquet instead of csv. Input tables can be
 either; the format is taken from the extension.

@@ -4,12 +4,13 @@ FISH table: one row per object (every label in the mask(s), CellID), per probe
   count_<probe>         spots whose peak pixel falls in the object
   sum_peak_int_<probe>  sum of the raw FISH intensity at those peak pixels
 With nucleus + cell masks (same IDs) the columns get _nuc / _cell suffixes.
-X_centroid / Y_centroid (cell mask, else nucleus mask) are kept for checking
-that a quantification table was made with the same masks.
+X_centroid / Y_centroid of each mask (same suffixes) are kept for checking that
+a quantification table was made with the same masks.
 """
 
 import functools
 import json
+import pathlib
 
 import numpy as np
 import pandas as pd
@@ -32,9 +33,11 @@ MORPHOLOGY = [
     "Extent",
     "Orientation",
 ]
-# a quant table whose centroids are further than this (median, px) from the
-# mask's was not made with these masks
-MAX_MEDIAN_CENTROID_DIST = 5
+# a quant table was made with one of the masks if at least this fraction of its
+# cells have centroids within this many px of that mask's
+CENTROID_TOL_PX = 3
+CENTROID_MIN_MATCH = 0.95
+MASK_NAMES = {"": "mask", "_nuc": "nucleus mask", "_cell": "cell mask"}
 
 
 def read_table(path):
@@ -100,7 +103,7 @@ def fish_table(spot_tables, masks, out_path, qc_pdfs):
         for m in meta["spot_tables"].values()
         if "image_shape" in m
     }
-    blocks, centroids = [], None
+    blocks, centroids = [], []
     for sfx, mask_path in masks.items():
         mask = tifffile.imread(mask_path)
         for shape in image_shapes:
@@ -117,11 +120,15 @@ def fish_table(spot_tables, masks, out_path, qc_pdfs):
         df = functools.reduce(lambda l, r: l.join(r, how="outer"), dfs)
         df = df.reindex(ids).fillna(0).round(2)
         blocks.append(df.add_suffix(sfx))
-        if centroids is None or sfx == "_cell":
-            centroids = pd.DataFrame(
-                {"X_centroid": props["centroid-1"], "Y_centroid": props["centroid-0"]},
+        centroids.append(
+            pd.DataFrame(
+                {
+                    f"X_centroid{sfx}": props["centroid-1"],
+                    f"Y_centroid{sfx}": props["centroid-0"],
+                },
                 index=ids,
             )
+        )
         del mask
 
         with plt.rc_context({"font.size": 6}):
@@ -139,48 +146,71 @@ def fish_table(spot_tables, masks, out_path, qc_pdfs):
     # an ID present in only one of the two masks gets 0 for the other
     out = out.fillna(0)
     out[count_cols] = out[count_cols].astype("int64")
-    out = out.join(centroids.round(2))
+    # centroids stay empty for an object that is not in that mask
+    out = out.join(pd.concat(centroids, axis=1).round(2))
     write_table(out, out_path, meta)
     return out.shape
 
 
+def check_table(path, t, fish):
+    """Fail unless quantification table `t` was made with one of the masks."""
+    name = pathlib.Path(path).name
+    unknown = t.index.difference(fish.index)
+    if len(unknown):
+        raise ValueError(
+            f"{name}: {len(unknown)} of {len(t)} CellIDs are not in the mask(s), "
+            f"e.g. {list(unknown[:5])}: the table was made with other masks"
+        )
+    if not {"X_centroid", "Y_centroid"} <= set(t.columns):
+        print(f"  {name}: no X_centroid/Y_centroid, only CellIDs checked")
+        return
+    f = fish.loc[t.index]
+    match = {}
+    for sfx in MASK_NAMES:
+        if f"X_centroid{sfx}" in f.columns:
+            d = np.hypot(
+                t["X_centroid"] - f[f"X_centroid{sfx}"],
+                t["Y_centroid"] - f[f"Y_centroid{sfx}"],
+            )
+            match[MASK_NAMES[sfx]] = float((d <= CENTROID_TOL_PX).mean())
+    mask, frac = max(match.items(), key=lambda kv: kv[1])
+    if frac < CENTROID_MIN_MATCH:
+        raise ValueError(
+            f"{name}: only {frac:.0%} of cells are within {CENTROID_TOL_PX} px of the "
+            f"{mask}'s centroids: the table was made with other masks"
+        )
+    print(
+        f"  {name}: {frac:.1%} of centroids within {CENTROID_TOL_PX} px of the {mask}'s"
+    )
+
+
 def merge(fish_path, quant_paths, out_path):
     """Existing quantification table(s) + FISH table, joined on CellID; rows are
-    the quantification table's. Fails if the table was not made with these masks."""
+    the first table's. Fails if a table was not made with these masks."""
     fish = read_table(fish_path)
-    tables = [read_table(p) for p in quant_paths]
-    q = tables[0]
-    for i, t in enumerate(tables[1:], 2):
+    q = None
+    for i, path in enumerate(quant_paths, 1):
+        t = read_table(path)
+        check_table(path, t, fish)
+        if q is None:
+            q = t
+            continue
         if not t.index.sort_values().equals(q.index.sort_values()):
             raise ValueError(
-                f"{quant_paths[i - 1]} has different CellIDs than {quant_paths[0]}"
+                f"{pathlib.Path(path).name} has different CellIDs than "
+                f"{pathlib.Path(quant_paths[0]).name}"
             )
         t = t.drop(columns=[c for c in MORPHOLOGY if c in t.columns])
         q = q.join(
             t.rename(columns={c: f"{c}_{i}" for c in t.columns if c in q.columns})
         )
 
-    unknown = q.index.difference(fish.index)
-    if len(unknown):
+    fish = fish.drop(columns=fish.filter(regex="^[XY]_centroid").columns)
+    already = q.columns.intersection(fish.columns)
+    if len(already):
         raise ValueError(
-            f"{len(unknown)} of {len(q)} CellIDs in the quantification table are not in "
-            f"the mask(s), e.g. {list(unknown[:5])}: the table was made with other masks"
-        )
-    if {"X_centroid", "Y_centroid"} <= set(q.columns):
-        f = fish.loc[q.index]
-        dist = np.hypot(
-            q["X_centroid"] - f["X_centroid"], q["Y_centroid"] - f["Y_centroid"]
-        )
-        med = float(np.nanmedian(dist))
-        if med > MAX_MEDIAN_CENTROID_DIST:
-            raise ValueError(
-                f"centroids in the quantification table are a median {med:.1f} px from the "
-                "mask's: the table was made with other masks"
-            )
-        print(f"  centroid check: median distance {med:.2f} px")
-    else:
-        print(
-            "  no X_centroid/Y_centroid in the quantification table: only CellIDs checked"
+            f"the quantification table already has FISH columns ({', '.join(already[:3])}, ...): "
+            "give the original table, not a merged one"
         )
     n_missing = len(fish.index.difference(q.index))
     if n_missing:
@@ -188,7 +218,7 @@ def merge(fish_path, quant_paths, out_path):
             f"  note: {n_missing} objects in the mask(s) are not in the quantification table (left out)"
         )
 
-    out = q.join(fish.drop(columns=["X_centroid", "Y_centroid"]))
+    out = q.join(fish)
     meta = read_meta(fish_path) | {"quant": [str(p) for p in quant_paths]}
     write_table(out, out_path, meta)
     return out.shape
