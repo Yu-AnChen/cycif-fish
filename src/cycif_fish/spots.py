@@ -16,6 +16,7 @@ import pandas as pd
 import skimage.morphology
 import zarr
 
+from . import __version__
 from .counts import read_meta, write_table
 
 
@@ -35,6 +36,7 @@ def detect(img_path, out, spot_channels, spot_names, prob_thresh, model_name):
     params = {
         "img_path": str(img_path),
         "image_shape": list(imgs.shape[1:]),
+        "cycif_fish_version": __version__,
         "spotiflow_version": importlib.metadata.version("spotiflow"),
         "model_name": model_name,
         "sigma": float(model.config.sigma),

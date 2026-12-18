@@ -26,7 +26,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from . import config, pipeline
+from . import __version__, config, pipeline
 
 COLORS = {
     "done": "#b7e1b0",
@@ -69,7 +69,7 @@ def _from_text(text, kind):
 class Window(QWidget):
     def __init__(self, project=None):
         super().__init__()
-        self.setWindowTitle("cycif-fish")
+        self.setWindowTitle(f"cycif-fish {__version__}")
         self.resize(1100, 850)
         self.overrides = {}
         self.proc = None

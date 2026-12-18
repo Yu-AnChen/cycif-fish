@@ -17,6 +17,8 @@ import pyarrow.parquet as pq
 import skimage.measure
 import tifffile
 
+from . import __version__
+
 
 def read_table(path):
     path = str(path)
@@ -76,6 +78,7 @@ def fish_table(spot_tables, mask_path, out_path, qc_pdf):
     meta = {
         "spot_tables": {n: read_meta(p) for n, p in spot_tables.items()},
         "mask": str(mask_path),
+        "cycif_fish_version": __version__,
     }
     mask = tifffile.imread(mask_path)
     for m in meta["spot_tables"].values():

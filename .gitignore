@@ -1,3 +1,4 @@
 .pixi/
 __pycache__/
 *.egg-info/
+src/cycif_fish/_version.py

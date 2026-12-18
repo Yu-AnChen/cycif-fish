@@ -15,7 +15,7 @@ import glob
 import pathlib
 import sys
 
-from . import config, pipeline
+from . import __version__, config, pipeline
 
 
 def _thresh(v):
@@ -28,6 +28,7 @@ def parser():
         description=__doc__,
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )
+    ap.add_argument("--version", action="version", version=f"cycif-fish {__version__}")
     sub = ap.add_subparsers(dest="cmd", required=True)
     cmds = {
         "run": "run every step whose inputs are ready and whose outputs are missing or out of date",
@@ -153,6 +154,7 @@ def main(argv=None):
     if args.cmd == "status":
         print(pipeline.status_table(jobs))
         return 0
+    print(f"cycif-fish {__version__}")
     failed = pipeline.run(jobs, args.steps, args.force)
     pipeline.write_sheet(load(args, all_samples=True))
     print()

@@ -10,6 +10,7 @@ number of spots in each cell and their summed intensity.
 - [Sample sheet](#sample-sheet)
 - [Outputs](#outputs)
 - [Running again, new masks, O2](#running-again)
+- [References](#references)
 
 ## Install (once)
 
@@ -22,6 +23,13 @@ number of spots in each cell and their summed intensity.
    and run `pixi install` (about 6 GB: Python, Spotiflow, torch with CUDA, Qt).
 4. Check the GPU is found: `pixi run python -c "import torch; print(torch.cuda.is_available())"`
    should print `True`.
+
+**Version**: `pixi run cycif-fish --version` (also in the GUI title and at the
+start of every run log). Versions come from the git tags (`v0.1.0` → `0.1.0`;
+later commits → `0.1.1.devN+g<commit>`), and are recorded with the results.
+
+**Updating**: `git pull`, then `pixi reinstall cycif-fish` so the version
+recorded with new results is right. With a ZIP: download the new one.
 
 ## First run
 
@@ -196,10 +204,27 @@ what is not done.
 * RAM: about 16 GB for a full TMA slide; 32 GB is comfortable.
 * Disk: about 13 GB of output per slide, almost all of it the two QC images.
 
+## References
+
+Spots are detected with **Spotiflow** (pretrained `hybiss` model by default).
+If you use the results, please cite:
+
+> Dominguez Mantes, A., Herrera, A., Khven, I., Schlaeppi, A., Kyriacou, E.,
+> Tsissios, G., Skoufa, E., Santangeli, L., Buglakova, E., Durmus, E.B.,
+> Manley, S., Kreshuk, A., Arendt, D., Aztekin, C., Lingner, J., La Manno, G. &
+> Weigert, M. Spotiflow: accurate and efficient spot detection for fluorescence
+> microscopy with deep stereographic flow regression. *Nature Methods* (2025).
+> https://doi.org/10.1038/s41592-025-02662-x
+
+Spotiflow: https://github.com/weigertlab/spotiflow. Masks are expected from
+mcmicro (https://github.com/nf-core/mcmicro).
+
 ## Provenance
 
 The steps come from an earlier in-house FISH analysis (mcmicro-FISH, then
 standalone scripts). Same Spotiflow version, model, thresholds and assignment
-rules; validated against those outputs on a full slide. Settings used are also
-stored inside each spot table and parquet FISH table
-(`cycif_fish.counts.read_meta(path)`).
+rules; validated against those outputs on a full slide.
+
+What made a result is stored with it: the cycif-fish and Spotiflow versions,
+model, thresholds and channels in `spots/<sample>-spots-params.json` and inside
+each spot table and parquet FISH table (`cycif_fish.counts.read_meta(path)`).

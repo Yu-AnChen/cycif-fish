@@ -1,7 +1,9 @@
 [project]
 name = "cycif-fish"
-version = "0.1.0"
+dynamic = ["version"]
 description = "FISH spot counts per cell for CyCIF + FISH slides"
+license = "MIT"
+license-files = ["LICENSE"]
 requires-python = ">=3.10,<3.11"
 dependencies = [
     "palom==2025.7.1",
@@ -18,8 +20,18 @@ dependencies = [
 cycif-fish = "cycif_fish.cli:main"
 
 [build-system]
-requires = ["hatchling"]
-build-backend = "hatchling.build"
+requires = ["setuptools>=80", "setuptools-scm>=8.1"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools]
+package-dir = { "" = "src" }
+packages = ["cycif_fish"]
+
+# version from git tags (v0.1.0 -> 0.1.0; commits after a tag -> 0.1.1.devN+g<hash>)
+[tool.setuptools_scm]
+version_file = "src/cycif_fish/_version.py"
+# Allow building outside a git checkout (e.g. GitHub's Download ZIP).
+fallback_version = "0.0.0"
 
 # ---------------------------------------------------------------------------- #
 # pixi: one environment for Windows (local GPU) and Linux (HMS O2)
