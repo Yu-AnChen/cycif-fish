@@ -66,8 +66,8 @@ for reading by eye.
 
 So just run it again whenever something new arrives. What a step was made
 from is recorded by file name, size and time, not full path, so the same output
-folder can be used from Windows (`//server/share/...`) and from O2 (`/n/files/...`). `cycif-fish status` (or
-the GUI) shows `done / stale / ready / waiting / off` for every slide and step,
+folder can be used from Windows (`//server/share/...`) and from O2 (`/n/files/...`).
+`cycif-fish status` (or the GUI) shows `done / stale / ready / waiting / off` for every slide and step,
 and says what each waiting step is missing.
 
 ### Updating the segmentation
@@ -84,7 +84,7 @@ and says what each waiting step is missing.
 1. Install pixi: https://pixi.sh. On Windows, in PowerShell:
    `iwr -useb https://pixi.sh/install.ps1 | iex`. On O2:
    `curl -fsSL https://pixi.sh/install.sh | bash`.
-2. `git clone <this repo>`, `cd cycif-fish`, `pixi install`.
+2. `git clone https://github.com/Yu-AnChen/cycif-fish`, `cd cycif-fish`, `pixi install`.
    This installs Python, Spotiflow, torch with CUDA, and Qt, about 6 GB.
 
 ## Use
@@ -184,6 +184,5 @@ In the GUI, separate several `quant` files with `;`.
 ## Provenance
 
 The steps come from an earlier in-house FISH analysis (mcmicro-FISH, then
-standalone scripts). They use the same Spotiflow version,
-model, thresholds and assignment rules; validated against those outputs on
-SLIDE3.
+standalone scripts). They use the same Spotiflow version, model, thresholds and
+assignment rules; validated against those outputs on a full slide.
