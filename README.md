@@ -58,17 +58,17 @@ and sheet, and update the FISH channel settings.
 ## Settings
 
 In the project file (or the GUI form, or as `--flags` on the command line).
-Defaults are in brackets.
+A setting left out (an empty field in the GUI) uses the default.
 
 **FISH channels**: check these for every new panel.
 
-| key | | |
+| key | meaning | default |
 |---|---|---|
-| `spot_channels` | FISH channels in the FISH image, **0-based** | [`[2, 3, 5]`] |
-| `spot_names` | probe names, same order; used in column names | [`["CEP12", "MDM2", "CDK4"]`] |
-| `prob_thresh` | Spotiflow threshold per channel, same order; lower = more spots; `"default"` = model default | [`["default", 0.4, 0.4]`] |
-| `dna_channel` | DNA channel in the FISH image, for the QC image only | [`0`] |
-| `model` | Spotiflow pretrained model | [`hybiss`] |
+| `spot_channels` | FISH channels in the FISH image, **0-based** | `[2, 3, 5]` |
+| `spot_names` | probe names, same order; used in column names | `["CEP12", "MDM2", "CDK4"]` |
+| `prob_thresh` | Spotiflow threshold per channel, same order; lower = more spots; `"default"` = model default | `["default", 0.4, 0.4]` |
+| `dna_channel` | DNA channel in the FISH image, for the QC image only | `0` |
+| `model` | Spotiflow pretrained model | `hybiss` |
 
 Channel numbers are counted in the **FISH image** (`fish_image` if set, else
 `registered_image`), starting at 0: open it in QuPath, napari or Fiji and count
@@ -81,12 +81,12 @@ Missed spots: lower it (e.g. 0.3); spots on background: raise it (e.g. 0.5).
 
 **Inputs and output**
 
-| key | | |
+| key | meaning | default |
 |---|---|---|
 | `out` | output folder | |
 | `sample_sheet` | the sample sheet (CSV) | |
-| `samples` | only these samples of the sheet | [all] |
-| `table_format` | `csv` or `parquet` | [`csv`] |
+| `samples` | only these samples of the sheet | all |
+| `table_format` | `csv` or `parquet` | `csv` |
 
 Changing `spot_channels`, `spot_names`, `prob_thresh` or `model` re-runs spot
 detection, replacing the earlier spots and everything made from them. To try
@@ -122,7 +122,7 @@ SAMPLE1,D:/mcmicro/registration/ashlar/SAMPLE1.ome.tif,D:/mcmicro/segmentation/m
 the sample name and `*` as a wildcard that must match exactly one file; see
 `examples/two-cycle-fish.toml` (patterns only; with a sheet, use
 `examples/mcmicro2-mccellpose.toml`). Keys: `registered_image`, `fish_image`, `mask`
-(a list), `segmenter` [`mccellpose`], `samples`. `[overrides.<sample>]` changes
+(a list), `segmenter` (default `mccellpose`), `samples`. `[overrides.<sample>]` changes
 any setting for one sample.
 
 ## Outputs
