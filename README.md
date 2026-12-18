@@ -1,14 +1,93 @@
 # cycif-fish
 
-FISH spot counts per cell for CyCIF + FISH slides. Inputs:
+Counts FISH spots per cell. You give it the FISH image and the segmentation
+masks (usually from mcmicro); it gives one table per mask with, per probe, the
+number of spots in each cell and their summed intensity.
 
-* an image with the FISH channels, registered to the masks (e.g. cycle-2 of a 2-cycle slide)
-* one or more label masks, usually mccellpose's cell and nucleus masks from mcmicro 2.0
+- [Install](#install-once) (once)
+- [First run](#first-run)
+- [Settings](#settings): channels, probe names, thresholds; come back here when they change
+- [Sample sheet](#sample-sheet)
+- [Outputs](#outputs)
+- [Running again, new masks, O2](#running-again)
 
-It takes the same sample sheet mcmicro writes after segmentation, and writes one
-FISH table per mask, like MCQUANT writes one quantification table per mask.
-Standard quantification (mean intensities) is **not** done here; that is
-mcmicro's job.
+## Install (once)
+
+1. Install pixi (https://pixi.sh). Windows, in PowerShell:
+   `iwr -useb https://pixi.sh/install.ps1 | iex`. O2:
+   `curl -fsSL https://pixi.sh/install.sh | bash`.
+2. Get this folder: `git clone https://github.com/Yu-AnChen/cycif-fish`, or on
+   GitHub **Code → Download ZIP** and unzip it.
+3. Open PowerShell in that folder (type `powershell` in Explorer's address bar)
+   and run `pixi install` (about 6 GB: Python, Spotiflow, torch with CUDA, Qt).
+4. Check the GPU is found: `pixi run python -c "import torch; print(torch.cuda.is_available())"`
+   should print `True`.
+
+## First run
+
+1. **Sample sheet**: use mcmicro's `segmentation/samplesheet_segmented.csv`. If
+   the FISH channels are in another image (e.g. cycle-2 of a 2-cycle slide),
+   copy the sheet next to your project, add a `fish_image` column and fill it in
+   on **every** row ([Sample sheet](#sample-sheet)).
+2. **Project file**: in the GUI (double-click `gui.cmd`), fill in `out`,
+   `sample_sheet` and the [FISH channel settings](#settings), then **Save as…**.
+   Or copy `examples/mcmicro2-mccellpose.toml` and edit it in Notepad; write
+   paths with `/` (`"D:/fish/out"`), or in single quotes if pasted from Explorer
+   (`'D:\fish\out'`).
+3. **Run**: in the GUI, press **Check status**, then **Run**. Or from the
+   cycif-fish folder:
+   ```
+   pixi run cycif-fish status D:/fish/project.toml
+   pixi run cycif-fish run    D:/fish/project.toml
+   ```
+   `status` says what is done and what each sample is still waiting for.
+   Spot detection takes about 25 min per slide on the GPU. When every step is
+   `done`, look at the QC images ([Outputs](#outputs)) before using the tables.
+
+**New panel or new slides**: copy the project file, give it a new `out` folder
+and sheet, and update the FISH channel settings.
+
+## Settings
+
+In the project file (or the GUI form, or as `--flags` on the command line).
+Defaults are in brackets.
+
+**FISH channels**: check these for every new panel.
+
+| key | | |
+|---|---|---|
+| `spot_channels` | FISH channels in the FISH image, **0-based** | [`[2, 3, 5]`] |
+| `spot_names` | probe names, same order; used in column names | [`["CEP12", "MDM2", "CDK4"]`] |
+| `prob_thresh` | Spotiflow threshold per channel, same order; lower = more spots; `"default"` = model default | [`["default", 0.4, 0.4]`] |
+| `dna_channel` | DNA channel in the FISH image, for the QC image only | [`0`] |
+| `model` | Spotiflow pretrained model | [`hybiss`] |
+
+Channel numbers are counted in the **FISH image** (`fish_image` if set, else
+`registered_image`), starting at 0: open it in QuPath, napari or Fiji and count
+its channels from 0. If the FISH image is mcmicro's registered image, its
+`markers.csv` gives the order: data row 1 = channel 0.
+
+**Choosing `prob_thresh`**: run, then open `<out>/<sample>/spots/<sample>-spots-qc.ome.tif`
+and compare each FISH channel with its `<probe>_spots_p<threshold>` channel.
+Missed spots: lower it (e.g. 0.3); spots on background: raise it (e.g. 0.5).
+
+**Inputs and output**
+
+| key | | |
+|---|---|---|
+| `out` | output folder | |
+| `sample_sheet` | the sample sheet (CSV) | |
+| `samples` | only these samples of the sheet | [all] |
+| `table_format` | `csv` or `parquet` | [`csv`] |
+
+Changing `spot_channels`, `spot_names`, `prob_thresh` or `model` re-runs spot
+detection, replacing the earlier spots and everything made from them. To try
+settings without touching results, use another output folder, e.g.
+`--out D:/fish-test --prob-thresh default 0.5 0.4`.
+
+Relative paths in the project file are relative to the file; on the command
+line, to the current folder. Command-line flags override the file.
+`cycif-fish run --help` lists everything.
 
 ## Sample sheet
 
@@ -20,33 +99,45 @@ SAMPLE1,D:/mcmicro/registration/ashlar/SAMPLE1.ome.tif,D:/mcmicro/segmentation/m
 SAMPLE1,D:/mcmicro/registration/ashlar/SAMPLE1.ome.tif,D:/mcmicro/segmentation/mccellpose/SAMPLE1_nucleus_mask.ome.tif,mccellpose
 ```
 
-Use it as is when the FISH channels are in `registered_image`. When they are in
-another image, e.g. the FISH cycle of a 2-cycle slide, copy the sheet, add a
-**`fish_image`** column and fill it in; `registered_image` is then kept for the
-record only. See `examples/samplesheet.csv`. Edit it in Excel if you like
-(save as CSV).
+* FISH channels are read from `registered_image`, or from **`fish_image`** if
+  you add that column; then fill it in on every row of a sample, the same path
+  (see `examples/samplesheet.csv`). The FISH image must be registered to the
+  masks: aligned, same pixel size and image size.
+* Rows with a different `segmenter` give results side by side; spots are
+  detected once per sample.
+* Only these five columns are allowed (no notes column); sample names can't
+  contain spaces.
+* Edit it in Excel if you like; save as CSV. Paths can be on any drive;
+  relative paths are relative to the sheet.
 
-* Several segmenters for one sample (rows with different `segmenter`) give
-  results side by side; spots are detected once per sample.
-* The image(s) must be the same for every row of a sample.
-* Relative paths are relative to the sheet's folder.
+**No sheet?** (Advanced.) Give path patterns in the project file instead, with `{name}` for
+the sample name and `*` as a wildcard that must match exactly one file; see
+`examples/two-cycle-fish.toml` (patterns only; with a sheet, use
+`examples/mcmicro2-mccellpose.toml`). Keys: `registered_image`, `fish_image`, `mask`
+(a list), `segmenter` [`mccellpose`], `samples`. `[overrides.<sample>]` changes
+any setting for one sample.
 
 ## Outputs
 
-**FISH table**, `<out>/<sample>/<segmenter>/<mask name>_fish.csv`, one per mask
-(e.g. `SAMPLE1_mask_fish.csv`, `SAMPLE1_nucleus_mask_fish.csv`): one row per
-object (every label in the mask), indexed by `CellID`. For each probe:
+In `<out>/<sample>/<segmenter>/`, per mask:
+
+**`<mask name>_fish.csv`**, e.g. `SAMPLE1_mask_fish.csv`: one row per object in
+the mask, indexed by `CellID`, and per probe:
 
 | column | |
 |---|---|
-| `count_<probe>` | number of spots whose peak pixel is in the object |
-| `sum_peak_int_<probe>` | sum of the raw FISH intensity at those peak pixels |
+| `count_<probe>` | spots whose peak pixel is in the object |
+| `sum_peak_int_<probe>` | summed raw FISH intensity at those peak pixels |
 
-plus `X_centroid`/`Y_centroid`, to check a join with MCQUANT's table of the same
-mask. `table_format = "parquet"` writes parquet instead.
+plus `X_centroid`, `Y_centroid`. Also `<mask name>_fish-histogram.pdf`, and
+`<sample>-spots-qc-counts.ome.tif`: the QC image with outlines colored by count
+(value = count + 1), for napari, QuPath or Minerva.
 
-**`<out>/samplesheet_fish.csv`**: the input sheet plus a `fish_table` column,
-one row per mask whose table is done; it is rewritten after every run.
+In `<out>/<sample>/spots/`: the spots per probe (`<sample>-spots-<probe>.parquet`),
+the spot QC image (`<sample>-spots-qc.ome.tif`: DNA, FISH channels, detected
+spots), and `<sample>-spots-params.json` with the settings used.
+
+**`<out>/samplesheet_fish.csv`**: the input sheet plus a `fish_table` column.
 
 **Joining with MCQUANT's table** of the same mask:
 
@@ -54,161 +145,61 @@ one row per mask whose table is done; it is rewritten after every run.
 import numpy as np, pandas as pd
 
 q = pd.read_csv("mcmicro/quantification/mcquant/mccellpose/SAMPLE1_SAMPLE1_mask.csv", index_col="CellID")
-f = pd.read_csv("cycif-fish/SAMPLE1/mccellpose/SAMPLE1_mask_fish.csv", index_col="CellID")
+f = pd.read_csv("fish/SAMPLE1/mccellpose/SAMPLE1_mask_fish.csv", index_col="CellID")
 assert q.index.isin(f.index).all(), "CellIDs not in the mask: other masks"
 d = np.hypot(q.X_centroid - f.X_centroid[q.index], q.Y_centroid - f.Y_centroid[q.index])
 assert (d < 3).mean() > 0.95, "centroids differ: the tables were made with other masks"
 merged = q.join(f.drop(columns=["X_centroid", "Y_centroid"]))
 ```
 
-## Steps
+## Running again
 
-| step | input | what it does | output in |
-|---|---|---|---|
-| `spots` | FISH image | Spotiflow spot detection (GPU, ~25 min/slide) | `<out>/<sample>/spots/` |
-| `qc` | FISH image + spots | spot QC image: DNA, FISH channels, spots (`<probe>_spots_p<threshold>`) | `<out>/<sample>/spots/` |
-| `fish` | spots + masks | a FISH table + count histogram per mask | `<out>/<sample>/<segmenter>/` |
-| `render` | spot QC image + masks + FISH tables | QC image: outlines colored by count, one channel per mask and probe (value = count + 1) | `<out>/<sample>/<segmenter>/` |
+Run whenever something new arrives. Each run:
 
-Spot detection does not depend on the masks, so it runs once per sample and is
-reused for every segmenter. Only `spots` needs the GPU; `dna_channel` only
-affects `qc`.
+* **skips** what is done,
+* **waits** on samples whose images or masks don't exist yet,
+* **re-runs** what used a file or setting that changed, and only that.
 
-**What made a result**: the spot settings (model, threshold, channels, Spotiflow
-version, image) are stored inside each spot table, and in the FISH tables (with
-the mask used) when they are parquet: `cycif_fish.counts.read_meta(path)`.
-`spots/<sample>-spots-params.json` has the same for reading by eye.
+`status` (or the GUI grid) shows `done / stale / ready / waiting` per sample and
+step; hover a cell in the GUI for the reason. The same output folder can be used
+from Windows and from O2.
 
-## How runs work: run any time, again and again
+**New segmentation**: add its rows to the sheet with a new `segmenter` name;
+results go next to the old ones and spots are reused. Masks **overwritten in
+place**: just run again.
 
-`cycif-fish run` looks at every sample and step and:
+**Steps**: `spots` (GPU) → `qc` (spot QC image) → `fish` (tables) → `render`
+(count QC image). `--steps spots` runs only the GPU part. To redo steps that are
+done, tick **force** in the GUI (or `--force`).
 
-* **skips** steps that are done,
-* **waits** on steps whose inputs don't exist yet (no FISH image yet, masks
-  not made yet), and runs what it can,
-* **re-runs** steps whose inputs changed (a mask was replaced, a threshold
-  changed), and everything downstream of them.
-
-So just run it again whenever something new arrives. What a step was made
-from is recorded by file name, size and time, not full path, so the same output
-folder can be used from Windows (`//server/share/...`) and from O2 (`/n/files/...`).
-`cycif-fish status` (or the GUI) shows `done / stale / ready / waiting` for
-every sample and step, and says what each waiting step is missing.
-
-### Updating the segmentation
-
-* **New segmentation** (new method, new parameters): add its rows to the sheet
-  with a new `segmenter` name. Results go to `<out>/<sample>/<new name>/` next
-  to the old ones; spots are reused.
-* **Files overwritten in place**, e.g. mcmicro re-run into the same folder: just
-  run again. The changed files are detected and everything that used them is
-  redone.
-
-## Install (once)
-
-1. Install pixi: https://pixi.sh. On Windows, in PowerShell:
-   `iwr -useb https://pixi.sh/install.ps1 | iex`. On O2:
-   `curl -fsSL https://pixi.sh/install.sh | bash`.
-2. `git clone https://github.com/Yu-AnChen/cycif-fish`, `cd cycif-fish`, `pixi install`.
-   This installs Python, Spotiflow, torch with CUDA, and Qt, about 6 GB.
-
-## Use
-
-### GUI (Windows)
-
-Double-click `gui.cmd` (or `pixi run gui`). Open or create a project file, pick
-the sample sheet (**Open** shows it in Excel) and the output folder, then press
-**Check status** and **Run**. The log streams in the window. Paths are kept as
-typed; relative ones are relative to the project file's folder (shown under the
-form), and **Save as…** to another folder adjusts them. **Run** saves the file
-first only if something was edited; saving drops comments in the file.
-
-### Command line
-
-```
-pixi run cycif-fish status project.toml
-pixi run cycif-fish run    project.toml
-pixi run cycif-fish run    project.toml --samples SAMPLE1 --steps spots
-```
-
-To run from outside the repo, add `--manifest-path C:/path/to/cycif-fish/pyproject.toml`
-after `pixi run`.
-
-**No project file needed**: every setting is also a flag.
-
-```
-pixi run cycif-fish run --sample-sheet D:/mcmicro/segmentation/samplesheet_segmented.csv --out D:/fish
-```
-
-With a project file, flags override it, including its `[overrides.<sample>]` and
-the sample sheet. `cycif-fish run --help` lists every setting.
-
-**Counting only**, from spot tables that already exist (e.g. detected on another
-machine) and mask(s); no project file, nothing skipped:
+**Counting only**, from existing spot tables, no project file:
 
 ```
 pixi run cycif-fish count D:/fish/SAMPLE1/spots/SAMPLE1-spots-*.parquet ^
     --mask D:/seg/SAMPLE1_mask.ome.tif D:/seg/SAMPLE1_nucleus_mask.ome.tif -o D:/counts
 ```
 
-Probe names come from the spot tables.
-
-**Trying other settings**: use a separate output folder, e.g.
-`--out D:/fish-test --prob-thresh default 0.5 0.4`. Spots are shared by every
-segmenter in one output folder, so changing a spot setting there replaces them
-and makes all their results out of date.
+**From outside the repo folder**: `pixi run --manifest-path C:/path/to/cycif-fish/pyproject.toml cycif-fish ...`
 
 ### HMS O2
 
-Use Linux paths in the project file and sample sheet, then:
-
-```
-o2/submit.sh /n/scratch/users/x/xx123/fish/project.toml
-```
-
-This submits a GPU array job for `spots` and, after it, a CPU array job for the
-other steps; one task per sample (all its segmenters). Logs go to `logs/` next
-to the project file. Resources can be changed with environment variables, e.g.
-`GPU_TIME=0-12:00 CPU_MEM=96G o2/submit.sh …`. Re-submitting only redoes what is
-not done.
-
-## Project file
-
-Settings, plus where the inputs are. See `examples/mcmicro2-mccellpose.toml`
-(with a sample sheet) and `examples/two-cycle-fish.toml` (path patterns instead
-of a sheet).
-
-| key | default | |
-|---|---|---|
-| `out` | | output folder |
-| `sample_sheet` | | CSV as above; or give the next four keys as patterns |
-| `registered_image` | | image registered to the masks; FISH channels are read from it unless `fish_image` is set |
-| `fish_image` | | image with the FISH channels, if not `registered_image` |
-| `mask` | | label mask(s), one FISH table each |
-| `segmenter` | `mccellpose` | name of the segmentation |
-| `samples` | all | sample names; with a sheet, only these of it |
-| `table_format` | `csv` | `csv` or `parquet` |
-| `dna_channel` | `0` | DNA channel in the FISH image (QC image only) |
-| `spot_channels` | `[2, 3, 5]` | FISH channels, **0-based** |
-| `spot_names` | `["CEP12", "MDM2", "CDK4"]` | |
-| `prob_thresh` | `["default", 0.4, 0.4]` | Spotiflow threshold per channel; lower = more spots |
-| `model` | `hybiss` | Spotiflow pretrained model |
-
-**Without a sample sheet**, `registered_image`, `fish_image` and `mask` are
-patterns: `{name}` is the sample name and `*` a wildcard that must match exactly
-one file (if it matches none, or several, the sample waits). Relative paths are
-relative to the project file. `[overrides.<sample>]` changes settings for one
-sample, e.g. a FISH image on another drive. In the GUI, separate several masks
-with `;`.
+Use Linux paths in the project file and sheet, then
+`o2/submit.sh /n/scratch/users/x/xx123/fish/project.toml`. It submits spot
+detection as a GPU array job and the rest as a CPU array job after it, one task
+per sample; logs go to `logs/` next to the project file. Change resources with
+e.g. `GPU_TIME=0-12:00 CPU_MEM=96G o2/submit.sh …`. Re-submitting only redoes
+what is not done.
 
 ## Needs
 
-* NVIDIA GPU for `spots` (8 GB is enough). CPU works but is very slow.
-* RAM: about 16 GB for a full TMA slide (a mask is loaded whole); 32 GB is comfortable.
+* NVIDIA GPU for spot detection (8 GB is enough). CPU works but is very slow.
+* RAM: about 16 GB for a full TMA slide; 32 GB is comfortable.
 * Disk: about 13 GB of output per slide, almost all of it the two QC images.
 
 ## Provenance
 
 The steps come from an earlier in-house FISH analysis (mcmicro-FISH, then
-standalone scripts). They use the same Spotiflow version, model, thresholds and
-assignment rules; validated against those outputs on a full slide.
+standalone scripts). Same Spotiflow version, model, thresholds and assignment
+rules; validated against those outputs on a full slide. Settings used are also
+stored inside each spot table and parquet FISH table
+(`cycif_fish.counts.read_meta(path)`).

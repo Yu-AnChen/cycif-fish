@@ -1,16 +1,17 @@
-# Template: masks from mcmicro 2.0 (nf-core/mcmicro, segmentation = mccellpose).
-# mcmicro writes <outdir>/segmentation/samplesheet_segmented.csv, one row per mask:
-#   sample,registered_image,mask,segmenter
-# and that file can be used here as is. If the FISH channels are in another
-# image (e.g. cycle-2), copy the sheet and add a fish_image column.
-# Relative paths are relative to this file.
-out = "D:/fish-project/cycif-fish"
-sample_sheet = "D:/fish-project/mcmicro/segmentation/samplesheet_segmented.csv"
-table_format = "csv"  # or "parquet"
-dna_channel = 0
-spot_channels = [2, 3, 5]
-spot_names = ["CEP12", "MDM2", "CDK4"]
-prob_thresh = ["default", 0.4, 0.4]
-model = "hybiss"
-# optional: only these samples of the sheet
-# samples = ["SAMPLE1", "SAMPLE2"]
+# cycif-fish project file. Copy it, then set the lines marked <-.
+# Relative paths are relative to this file. Details: README, "Settings".
+# Paths: write them with / ("D:/fish"), or in single quotes when they have \ ('D:\fish').
+
+out = "D:/fish-project/cycif-fish"                                          # <- output folder
+sample_sheet = "D:/fish-project/mcmicro/segmentation/samplesheet_segmented.csv"  # <- mcmicro's sheet, or your copy with a fish_image column
+# samples = ["SAMPLE1", "SAMPLE2"]   # only these samples of the sheet (default: all)
+
+# FISH channels: check for every new panel. Channel numbers are 0-based
+# (first channel = 0; in mcmicro's markers.csv: row number - 1, not counting the header).
+spot_channels = [2, 3, 5]                 # <- FISH channels in the FISH image
+spot_names = ["CEP12", "MDM2", "CDK4"]    # <- probe names, same order
+prob_thresh = ["default", 0.4, 0.4]       # Spotiflow threshold per channel; lower = more spots
+dna_channel = 0                           # DNA channel, QC image only
+model = "hybiss"                          # Spotiflow pretrained model
+
+table_format = "csv"                      # or "parquet"
