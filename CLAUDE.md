@@ -23,3 +23,5 @@ Standard quantification and joining with it are not this tool's job.
 - `o2/`: SLURM scripts for HMS O2.
 
 Data are large (whole-slide OME-TIFF, tens of GB). Never load a full image to test; use `status` to check config changes.
+
+The README's Settings block is `examples/mcmicro2-mccellpose.toml` verbatim: change both together.

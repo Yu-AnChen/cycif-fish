@@ -57,20 +57,31 @@ and sheet, and update the FISH channel settings.
 
 ## Settings
 
-In the project file (or the GUI form, or as `--flags` on the command line).
-A setting left out (an empty field in the GUI) uses the default.
+In the project file, the GUI form, or as `--flags` on the command line (e.g.
+`--spot-channels 2 3 5`). This is `examples/mcmicro2-mccellpose.toml`:
 
-**FISH channels**: check these for every new panel.
+```toml
+# cycif-fish project file (examples/mcmicro2-mccellpose.toml). Copy it and set the
+# lines marked <-. A setting left out uses the value shown here (out and
+# sample_sheet have none). Paths: write them with / ("D:/fish"), or in single
+# quotes when they contain \ ('D:\fish'). Relative paths are relative to this file.
 
-| key | meaning | default |
-|---|---|---|
-| `spot_channels` | FISH channels in the FISH image, **0-based** | `[2, 3, 5]` |
-| `spot_names` | probe names, same order; used in column names | `["CEP12", "MDM2", "CDK4"]` |
-| `prob_thresh` | Spotiflow threshold per channel, same order; lower = more spots; `"default"` = model default | `["default", 0.4, 0.4]` |
-| `dna_channel` | DNA channel in the FISH image, for the QC image only | `0` |
-| `model` | Spotiflow pretrained model | `hybiss` |
+# --- inputs and output ---------------------------------------------------------
+out = "D:/fish-project/cycif-fish"          # <- output folder
+sample_sheet = "D:/fish-project/mcmicro/segmentation/samplesheet_segmented.csv"
+                                            # <- mcmicro's sheet, or your copy with a fish_image column
+# samples = ["SAMPLE1", "SAMPLE2"]          # only these samples of the sheet (default: all)
+table_format = "csv"                        # or "parquet"
 
-Channel numbers are counted in the **FISH image** (`fish_image` if set, else
+# --- FISH channels: check for every new panel -----------------------------------
+spot_channels = [2, 3, 5]                   # <- FISH channels in the FISH image, 0-based
+spot_names = ["CEP12", "MDM2", "CDK4"]      # <- probe names, same order
+prob_thresh = ["default", 0.4, 0.4]         # per channel; lower = more spots; "default" = model's
+dna_channel = 0                             # DNA channel in the FISH image (QC image only)
+model = "hybiss"                            # Spotiflow pretrained model
+```
+
+**Counting channels**: in the **FISH image** (`fish_image` if set, else
 `registered_image`), starting at 0: open it in QuPath, napari or Fiji and count
 its channels from 0. If the FISH image is mcmicro's registered image, its
 `markers.csv` gives the order: data row 1 = channel 0.
@@ -78,15 +89,6 @@ its channels from 0. If the FISH image is mcmicro's registered image, its
 **Choosing `prob_thresh`**: run, then open `<out>/<sample>/spots/<sample>-spots-qc.ome.tif`
 and compare each FISH channel with its `<probe>_spots_p<threshold>` channel.
 Missed spots: lower it (e.g. 0.3); spots on background: raise it (e.g. 0.5).
-
-**Inputs and output**
-
-| key | meaning | default |
-|---|---|---|
-| `out` | output folder | |
-| `sample_sheet` | the sample sheet (CSV) | |
-| `samples` | only these samples of the sheet | all |
-| `table_format` | `csv` or `parquet` | `csv` |
 
 Changing `spot_channels`, `spot_names`, `prob_thresh` or `model` re-runs spot
 detection, replacing the earlier spots and everything made from them. To try
