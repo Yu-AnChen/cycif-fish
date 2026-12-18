@@ -150,6 +150,10 @@ spots), and `<sample>-spots-params.json` with the settings used.
 
 **`<out>/samplesheet_fish.csv`**: the input sheet plus a `fish_table` column.
 
+**`<out>/logs/<date>-<time>-run.log`**: everything a run printed (version,
+command, each step's timing, errors and warnings, the final status), one file
+per run. Look here first when a step FAILED.
+
 **Joining with MCQUANT's table** of the same mask:
 
 ```python
@@ -197,7 +201,8 @@ pixi run cycif-fish count D:/fish/SAMPLE1/spots/SAMPLE1-spots-*.parquet ^
 Use Linux paths in the project file and sheet, then
 `o2/submit.sh /n/scratch/users/x/xx123/fish/project.toml`. It submits spot
 detection as a GPU array job and the rest as a CPU array job after it, one task
-per sample; logs go to `logs/` next to the project file. Change resources with
+per sample; SLURM logs go to `logs/` next to the project file, and each task
+also writes its run log to `<out>/logs/`. Change resources with
 e.g. `GPU_TIME=0-12:00 CPU_MEM=96G o2/submit.sh …`. Re-submitting only redoes
 what is not done.
 

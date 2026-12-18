@@ -12,8 +12,11 @@ its [overrides] and sample sheet).
 
 import argparse
 import glob
+import os
 import pathlib
+import shlex
 import sys
+import time
 
 from . import __version__, config, pipeline
 
@@ -138,6 +141,41 @@ def count(args):
     return 0
 
 
+class _Tee:
+    """Copy a stream to log files; progress bars (\\r updates) keep their last state."""
+
+    def __init__(self, stream, files):
+        self.stream, self.files, self.line = stream, files, ""
+
+    def write(self, text):
+        self.stream.write(text)
+        *lines, self.line = (self.line + text).split("\n")
+        for ln in lines:
+            for f in self.files:
+                f.write(ln.rstrip("\r").rsplit("\r", 1)[-1] + "\n")
+                f.flush()
+        return len(text)
+
+    def __getattr__(self, name):  # flush, encoding, isatty, ...
+        return getattr(self.stream, name)
+
+
+def _log(jobs):
+    """From here on, copy what is printed to <out>/logs/<date>-<time>-run.log."""
+    now = time.strftime("%Y%m%d-%H%M%S")
+    files = []
+    for out in sorted({s["out"] for s in jobs}):
+        (out / "logs").mkdir(parents=True, exist_ok=True)
+        p = out / "logs" / f"{now}-run.log"
+        try:
+            f = open(p, "x", encoding="utf-8")
+        except FileExistsError:  # O2 array tasks starting in the same second
+            f = open(p.with_stem(f"{p.stem}-{os.getpid()}"), "x", encoding="utf-8")
+        files.append(f)
+        print(f"log: {f.name}")
+    sys.stdout, sys.stderr = _Tee(sys.stdout, files), _Tee(sys.stderr, files)
+
+
 def main(argv=None):
     args = parser().parse_args(argv)
     if args.cmd == "count":
@@ -154,11 +192,15 @@ def main(argv=None):
     if args.cmd == "status":
         print(pipeline.status_table(jobs))
         return 0
-    print(f"cycif-fish {__version__}")
+    _log(jobs)
+    print(f"cycif-fish {__version__}, started {time.strftime('%Y-%m-%d %H:%M:%S')}")
+    print(f"command: cycif-fish {shlex.join(sys.argv[1:] if argv is None else argv)}")
+    print(f"in: {os.getcwd()}")
     failed = pipeline.run(jobs, args.steps, args.force)
     pipeline.write_sheet(load(args, all_samples=True))
     print()
     print(pipeline.status_table(jobs))
+    print(f"finished {time.strftime('%Y-%m-%d %H:%M:%S')}")
     return 1 if failed else 0
 
 
