@@ -1,55 +1,62 @@
 """Steps, output layout, and change detection.
 
-  <out>/<slide>/spots/        mask-independent: Spotiflow spots in the FISH image (GPU)
-                              and their QC image (CPU)
-  <out>/<slide>/<seg_tag>/    everything that depends on the masks
+  <out>/<sample>/spots/        mask-independent: Spotiflow spots in the FISH image (GPU)
+                               and their QC image (CPU); shared by every segmenter
+  <out>/<sample>/<segmenter>/  one FISH table per mask, and the count QC image
+  <out>/samplesheet_fish.csv   one row per mask: the input sheet + fish_table
 
 A step runs when its outputs are missing or when anything it was made from
 changed (input file size/mtime, output names, settings; recorded in
 .stamps/<step>.json before the step starts). Files are recorded by name, not
 full path, so the same outputs reached from Windows and from O2 stay done.
 So a replaced mask, a new threshold, or a re-run upstream step re-runs exactly
-what depends on it, and a slide whose inputs are not there yet is skipped.
+what depends on it, and a sample whose inputs are not there yet is skipped.
 """
 
+import csv
+import io
 import json
 import os
 import time
 import traceback
 
-STEPS = ["spots", "qc", "fish", "render", "merge"]
+from . import config
+
+STEPS = ["spots", "qc", "fish", "render"]
 STEP_HELP = {
     "spots": "detect FISH spots (GPU)",
     "qc": "spot QC image: DNA, FISH channels, detected spots",
-    "fish": "FISH table: spot count + summed peak intensity per object",
+    "fish": "FISH tables, one per mask: spot count + summed peak intensity per object",
     "render": "QC image with objects colored by spot count",
-    "merge": "join the FISH table with the existing quantification table(s)",
 }
-MASK_KEYS = ("nucleus_mask", "cell_mask")
+
+
+def label(s):
+    return f"{s['name']} ({s['segmenter']})"
 
 
 def masks(s):
-    """{suffix: mask path}: one mask -> no suffix, both -> _nuc / _cell."""
-    given = [k for k in MASK_KEYS if s["patterns"][k]]
-    if len(given) == 1:
-        return {"": s[given[0]]}
-    return {"_nuc": s["nucleus_mask"], "_cell": s["cell_mask"]}
+    """{mask stem: mask path or None if not there yet}"""
+    return {
+        config.stem(p if p else pat): p
+        for p, pat in zip(s["mask"], s["patterns"]["mask"])
+    }
 
 
 def layout(s):
     root = s["out"] / s["name"]
-    spots, seg = root / "spots", root / s["seg_tag"]
+    spots, seg = root / "spots", root / s["segmenter"]
     n, fmt = s["name"], s["table_format"]
+    m = masks(s)
     return {
         "spot_tables": {
             sn: spots / f"{n}-spots-{sn}.parquet" for sn in s["spot_names"]
         },
         "spot_qc": spots / f"{n}-spots-qc.ome.tif",
         "spot_params": spots / f"{n}-spots-params.json",
-        "fish": seg / f"{n}-fish.{fmt}",
-        "fish_qc": {sfx: seg / f"{n}-fish-histogram{sfx}.pdf" for sfx in masks(s)},
+        "fish": {k: seg / f"{k}_fish.{fmt}" for k in m},
+        "fish_qc": {k: seg / f"{k}_fish-histogram.pdf" for k in m},
         "render": seg / f"{n}-spots-qc-counts.ome.tif",
-        "merged": seg / f"{n}-merged.{fmt}",
         "stamps": {"spots": spots / ".stamps", "seg": seg / ".stamps"},
     }
 
@@ -61,11 +68,18 @@ def plan(s):
 
     p = layout(s)
     m = masks(s)
-    mask_keys = [k for k in MASK_KEYS if s["patterns"][k]] or list(MASK_KEYS)
+
+    def fish():
+        for k, mask in m.items():
+            shape = counts.fish_table(
+                p["spot_tables"], mask, p["fish"][k], p["fish_qc"][k]
+            )
+            print(f"  {p['fish'][k].name}: {shape} (objects, columns)")
+
     spot_keys = ["spot_channels", "spot_names", "prob_thresh", "model"]
     return {
         "spots": (
-            ["fish_image"],
+            [s["fish_key"]],
             [*p["spot_tables"].values(), p["spot_params"]],
             {k: s[k] for k in spot_keys},
             lambda: spots.detect(
@@ -78,7 +92,7 @@ def plan(s):
             ),
         ),
         "qc": (
-            ["fish_image", *p["spot_tables"].values()],
+            [s["fish_key"], *p["spot_tables"].values()],
             [p["spot_qc"]],
             {k: s[k] for k in ["dna_channel", "spot_channels"]},
             lambda: spots.qc_image(
@@ -90,26 +104,16 @@ def plan(s):
             ),
         ),
         "fish": (
-            [*p["spot_tables"].values(), *mask_keys],
-            [p["fish"], *p["fish_qc"].values()],
+            [*p["spot_tables"].values(), "mask"],
+            [*p["fish"].values(), *p["fish_qc"].values()],
             {},
-            lambda: print(
-                f"  {counts.fish_table(p['spot_tables'], m, p['fish'], p['fish_qc'])} (objects, columns)"
-            ),
+            fish,
         ),
         "render": (
-            [p["spot_qc"], *mask_keys, p["fish"]],
+            [p["spot_qc"], "mask", *p["fish"].values()],
             [p["render"]],
             {},
             lambda: render.render(p["spot_qc"], m, p["fish"], p["render"]),
-        ),
-        "merge": (
-            ["quant", p["fish"]],
-            [p["merged"]],
-            {},
-            lambda: print(
-                f"  {counts.merge(p['fish'], s['quant'], p['merged'])} (cells, columns)"
-            ),
         ),
     }
 
@@ -149,10 +153,8 @@ def _read_stamp(path):
 
 
 def state(s, step, _plan=None):
-    """('done' | 'stale' | 'ready' | 'waiting' | 'off', detail). A step waits for
-    files the user provides and for every upstream step it uses to be done."""
-    if step == "merge" and not s["patterns"]["quant"]:
-        return "off", "no quantification table set (quant)"
+    """('done' | 'stale' | 'ready' | 'waiting', detail). A step waits for files
+    the user provides and for every upstream step it uses to be done."""
     pl = _plan or plan(s)
     inputs, outputs, params, _ = pl[step]
     producer = {o: st for st, (_, outs, _, _) in pl.items() for o in outs}
@@ -162,6 +164,8 @@ def state(s, step, _plan=None):
             vals, pats = s[f], s["patterns"][f]
             if not isinstance(vals, list):
                 vals, pats = [vals], [pats]
+            if not pats:
+                missing.append(f"missing {f} (not set)")
             for v, pat in zip(vals, pats):
                 if v is None or not v.exists():
                     missing.append(f"missing {f} ({pat or 'not set'})")
@@ -177,14 +181,14 @@ def state(s, step, _plan=None):
     return "done", ""
 
 
-def run(slides, steps=STEPS, force=False):
+def run(jobs, steps=STEPS, force=False):
     """Run what is ready, skip what is waiting; returns number of failed steps."""
     failed = 0
-    for s in slides:
-        print(f"== {s['name']}")
+    for s in jobs:
+        print(f"== {label(s)}")
         for step in [st for st in STEPS if st in steps]:
             st, detail = state(s, step)
-            if st in ("waiting", "off") or (st == "done" and not force):
+            if st == "waiting" or (st == "done" and not force):
                 print(f"  {step:7} {st}{': ' + detail if detail else ''}")
                 continue
             inputs, outputs, params, fn = plan(s)[step]
@@ -211,10 +215,51 @@ def run(slides, steps=STEPS, force=False):
     return failed
 
 
-def status_table(slides):
-    rows = [[s["name"], *[state(s, st) for st in STEPS]] for s in slides]
-    w = max([len("slide")] + [len(r[0]) for r in rows])
-    lines = [f"{'slide':{w}}  " + "  ".join(f"{st:8}" for st in STEPS)]
+def write_sheet(jobs):
+    """<out>/samplesheet_fish.csv: one row per mask whose FISH table is done,
+    the input sheet's columns + fish_table (absolute paths, as mcmicro writes)."""
+    by_out = {}
+    for s in jobs:
+        rows = by_out.setdefault(s["out"], [])
+        if state(s, "fish")[0] != "done":
+            continue
+        img = s["registered_image"] or ""
+        fish_img = "" if s["fish_image"] == s["registered_image"] else s["fish_image"]
+        for k, mask in masks(s).items():
+            rows.append(
+                [s["name"], img, mask, s["segmenter"], fish_img, layout(s)["fish"][k]]
+            )
+    for out, rows in by_out.items():
+        if not out.exists():
+            continue
+        buf = io.StringIO()
+        w = csv.writer(buf, lineterminator="\n")
+        w.writerow(
+            [
+                "sample",
+                "registered_image",
+                "mask",
+                "segmenter",
+                "fish_image",
+                "fish_table",
+            ]
+        )
+        w.writerows(
+            [
+                [os.path.abspath(x) if isinstance(x, os.PathLike) else x for x in r]
+                for r in rows
+            ]
+        )
+        # ponytail: whole-sheet rewrite; parallel O2 tasks may drop a row, any later run restores it
+        tmp = out / "samplesheet_fish.csv.tmp"
+        tmp.write_text(buf.getvalue(), encoding="utf-8")
+        os.replace(tmp, out / "samplesheet_fish.csv")
+
+
+def status_table(jobs):
+    rows = [[label(s), *[state(s, st) for st in STEPS]] for s in jobs]
+    w = max([len("sample")] + [len(r[0]) for r in rows])
+    lines = [f"{'sample':{w}}  " + "  ".join(f"{st:8}" for st in STEPS)]
     notes = []
     for r in rows:
         lines.append(f"{r[0]:{w}}  " + "  ".join(f"{x[0]:8}" for x in r[1:]))

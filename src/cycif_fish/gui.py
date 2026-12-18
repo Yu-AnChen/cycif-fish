@@ -4,8 +4,8 @@ Runs the same `cycif-fish run` command line in a subprocess."""
 import pathlib
 import sys
 
-from PySide6.QtCore import QProcess, QProcessEnvironment, Qt
-from PySide6.QtGui import QColor, QFont
+from PySide6.QtCore import QProcess, QProcessEnvironment, Qt, QUrl
+from PySide6.QtGui import QColor, QDesktopServices, QFont
 from PySide6.QtWidgets import (
     QApplication,
     QCheckBox,
@@ -33,10 +33,9 @@ COLORS = {
     "stale": "#f7d08a",
     "ready": "#bcd4f2",
     "waiting": "#e0e0e0",
-    "off": "#ffffff",
 }
 HINT = (
-    "use {name} for the slide name and * as a wildcard, e.g. D:/data/{name}_*.ome.tiff"
+    "use {name} for the sample name and * as a wildcard, e.g. D:/data/{name}_*.ome.tiff"
 )
 
 
@@ -107,15 +106,19 @@ class Window(QWidget):
                 b.setFixedWidth(30)
                 b.clicked.connect(lambda _, e=edit, k=kind: self.browse(e, k))
                 row.addWidget(b)
+            if key == "sample_sheet":
+                b = QPushButton("Open", toolTip="open the sheet, e.g. in Excel")
+                b.clicked.connect(lambda _, e=edit: self.open_file(e.text()))
+                row.addWidget(b)
             form.addRow(QLabel(key, toolTip=help), row)
             self.fields[key] = edit
             edit.textChanged.connect(self.edited)
         self.slides = QPlainTextEdit(
-            placeholderText="one slide name per line, e.g. SLIDE3"
+            placeholderText="one sample name per line; with a sample sheet, empty = all its samples"
         )
         self.slides.setMaximumHeight(70)
         self.slides.textChanged.connect(self.edited)
-        form.addRow("slides", self.slides)
+        form.addRow("samples", self.slides)
         self.base_note = QLabel()
         form.addRow("", self.base_note)
         self.override_note = QLabel()
@@ -200,6 +203,11 @@ class Window(QWidget):
             f"relative paths are relative to {self.base() or pathlib.Path.cwd()}"
         )
 
+    def open_file(self, path):
+        if path:
+            path = config._rel(path, self.base() or pathlib.Path.cwd())
+            QDesktopServices.openUrl(QUrl.fromLocalFile(path))
+
     def open(self):
         path = QFileDialog.getOpenFileName(self, "Project file", "", "TOML (*.toml)")[0]
         if path:
@@ -215,7 +223,7 @@ class Window(QWidget):
         self.dirty = False
         self.show_base()
         self.override_note.setText(
-            f"per-slide overrides in the file (kept on save): {', '.join(self.overrides)}"
+            f"per-sample overrides in the file (kept on save): {', '.join(self.overrides)}"
             if self.overrides
             else ""
         )
@@ -274,13 +282,13 @@ class Window(QWidget):
     def refresh(self):
         try:
             settings, names = self.collect()
-            slides = config.slides(settings, names, self.overrides, base=self.base())
+            jobs = config.jobs(settings, names, self.overrides, base=self.base())
         except Exception as e:
             self.log.appendPlainText(f"settings: {e}")
             return
-        self.table.setRowCount(len(slides))
-        self.table.setVerticalHeaderLabels([s["name"] for s in slides])
-        for r, s in enumerate(slides):
+        self.table.setRowCount(len(jobs))
+        self.table.setVerticalHeaderLabels([pipeline.label(s) for s in jobs])
+        for r, s in enumerate(jobs):
             for c, st in enumerate(pipeline.STEPS):
                 try:
                     state, detail = pipeline.state(s, st)

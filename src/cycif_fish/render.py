@@ -23,27 +23,28 @@ def _recolor(mask, indexer):
     return indexer[mask]
 
 
-def render(qc_img, masks, fish_path, out_path):
-    """masks: {suffix: mask path} as in counts.fish_table()."""
+def render(qc_img, masks, fish_paths, out_path):
+    """masks, fish_paths: {mask stem: path}; one count channel per mask and probe,
+    named <mask stem>:count_<probe>."""
     import ome_types
     import palom
 
-    fish = read_table(fish_path)
     reader = palom.reader.OmePyramidReader(qc_img)
     mosaics = [reader.pyramid[0]]
     names = [
         [c.name for c in ome_types.from_tiff(reader.path).images[0].pixels.channels]
     ]
-    for sfx, mask_path in masks.items():
+    for k, mask_path in masks.items():
+        fish = read_table(fish_paths[k])
         level0 = palom.reader.OmePyramidReader(mask_path).pyramid[0].squeeze()
         contour = level0.map_blocks(mask_to_contour, dtype=level0.dtype)
-        cols = [c for c in fish.columns if c.startswith("count_") and c.endswith(sfx)]
+        cols = [c for c in fish.columns if c.startswith("count_")]
         df = fish[cols].astype("uint16") + 1
         for col in cols:
             idx = np.zeros(df.index.max() + 1, dtype="uint16")
             idx[df.index.values] = df[col].values
             mosaics.append(contour.map_blocks(_recolor, indexer=idx, dtype="uint16"))
-            names.append(col)
+            names.append(f"{k}:{col}")
     palom.pyramid.write_pyramid(
         mosaics,
         output_path=out_path,

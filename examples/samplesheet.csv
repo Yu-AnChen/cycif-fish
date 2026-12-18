@@ -1,0 +1,5 @@
+sample,registered_image,mask,segmenter,fish_image
+SAMPLE1,D:/fish-project/mcmicro/registration/ashlar/SAMPLE1.ome.tif,D:/fish-project/mcmicro/segmentation/mccellpose/SAMPLE1_mask.ome.tif,mccellpose,D:/fish-project/cycle-2/SAMPLE1-cycle-2.ome.tif
+SAMPLE1,D:/fish-project/mcmicro/registration/ashlar/SAMPLE1.ome.tif,D:/fish-project/mcmicro/segmentation/mccellpose/SAMPLE1_nucleus_mask.ome.tif,mccellpose,D:/fish-project/cycle-2/SAMPLE1-cycle-2.ome.tif
+SAMPLE2,D:/fish-project/mcmicro/registration/ashlar/SAMPLE2.ome.tif,D:/fish-project/mcmicro/segmentation/mccellpose/SAMPLE2_mask.ome.tif,mccellpose,E:/scans/SAMPLE2-cycle-2.ome.tif
+SAMPLE2,D:/fish-project/mcmicro/registration/ashlar/SAMPLE2.ome.tif,D:/fish-project/mcmicro/segmentation/mccellpose/SAMPLE2_nucleus_mask.ome.tif,mccellpose,E:/scans/SAMPLE2-cycle-2.ome.tif

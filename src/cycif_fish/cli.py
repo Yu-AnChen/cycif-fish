@@ -1,13 +1,13 @@
 """cycif-fish: FISH spot counts per cell for CyCIF + FISH slides.
 
-  cycif-fish run    [project.toml] [--slides A B] [--steps ...] [--KEY VALUE ...]
-  cycif-fish status [project.toml] [--slides A B] [--KEY VALUE ...]
+  cycif-fish run    [project.toml] [--samples A B] [--steps ...] [--KEY VALUE ...]
+  cycif-fish status [project.toml] [--samples A B] [--KEY VALUE ...]
   cycif-fish gui    [project.toml]
-  cycif-fish count  SPOTS.parquet ... --cell-mask M [--nucleus-mask M] [--quant T ...] -o fish.csv
+  cycif-fish count  SPOTS.parquet ... --mask M [M ...] -o FOLDER
 
-Every project-file key is also a flag (--fish-image, --nucleus-mask, ...), so a
-single slide needs no file at all; with a file, flags override it (and its
-[overrides]).
+Every project-file key is also a flag (--sample-sheet, --registered-image,
+--mask, ...), so no file is needed at all; with a file, flags override it (and
+its [overrides] and sample sheet).
 """
 
 import argparse
@@ -36,32 +36,30 @@ def parser():
     }
     c = sub.add_parser(
         "count",
-        help="FISH table from existing spot tables + mask(s); no project file, always runs",
-        description="FISH table from existing spot tables (spots/*-spots-<probe>.parquet) "
-        "and mask(s), optionally merged with quantification table(s).",
+        help="FISH tables from existing spot tables + mask(s); no project file, always runs",
+        description="FISH tables, one per mask, from existing spot tables "
+        "(spots/*-spots-<probe>.parquet).",
     )
     c.add_argument("spot_tables", nargs="+", metavar="SPOTS.parquet")
-    c.add_argument("--nucleus-mask", metavar="PATH")
-    c.add_argument("--cell-mask", metavar="PATH")
-    c.add_argument("--quant", nargs="+", metavar="PATH", help="table(s) to merge with")
+    c.add_argument("--mask", nargs="+", required=True, metavar="PATH")
     c.add_argument(
         "-o",
         "--output",
         required=True,
-        metavar="PATH",
-        help="FISH table, .csv or .parquet; histograms and the merged table "
-        "(<name>-merged.<ext>) go next to it",
+        metavar="FOLDER",
+        help="writes <mask name>_fish.<table-format> and a histogram per mask",
     )
+    c.add_argument("--table-format", choices=["csv", "parquet"], default="csv")
     for cmd, help in cmds.items():
         p = sub.add_parser(cmd, help=help, description=help)
         p.add_argument("project", nargs="?", help="project .toml file")
         if cmd == "gui":
             continue
         p.add_argument(
-            "--slides",
+            "--samples",
             nargs="+",
             metavar="NAME",
-            help="slide names (default: all in the project file)",
+            help="sample names (default: all in the project file or sample sheet)",
         )
         if cmd == "run":
             p.add_argument(
@@ -96,46 +94,44 @@ def parser():
     return ap
 
 
-def load(args):
-    """-> resolved per-slide settings"""
+def load(args, all_samples=False):
+    """-> resolved settings, one per sample and segmenter"""
     settings, names, overrides = (
         config.read(args.project) if args.project else ({}, [], {})
     )
-    names = args.slides or names
-    if not names:
+    flags = {k: getattr(args, k) for k in config.KEYS if getattr(args, k) is not None}
+    if not all_samples:
+        names = args.samples or names
+    if not names and not (settings | flags).get("sample_sheet"):
         sys.exit(
-            "no slides: list them in the project file (slides = [...]) or pass --slides"
+            "no samples: give a sample sheet (sample_sheet), list them in the "
+            "project file (samples = [...]) or pass --samples"
         )
-    flags = {k: getattr(args, k) for k in config.KEYS}
     base = pathlib.Path(args.project).resolve().parent if args.project else None
-    return config.slides(settings, names, overrides, flags, base)
+    return config.jobs(settings, names, overrides, flags, base)
+
+
+def _expand(paths):  # the Windows shell does not expand wildcards
+    return [q for a in paths for q in sorted(glob.glob(a)) or [a]]
 
 
 def count(args):
     from . import counts
 
-    given = {
-        sfx: pathlib.Path(v)
-        for sfx, v in [("_nuc", args.nucleus_mask), ("_cell", args.cell_mask)]
-        if v
-    }
-    if not given:
-        sys.exit("error: give --nucleus-mask and/or --cell-mask")
-    masks = {"": [*given.values()][0]} if len(given) == 1 else given
     spot_tables = {
         counts.read_meta(p).get("probe") or pathlib.Path(p).stem.split("-spots-")[-1]: p
-        # the Windows shell does not expand wildcards
-        for p in [q for a in args.spot_tables for q in sorted(glob.glob(a)) or [a]]
+        for p in _expand(args.spot_tables)
     }
     out = pathlib.Path(args.output)
-    pdfs = {sfx: out.with_name(f"{out.stem}-histogram{sfx}.pdf") for sfx in masks}
+    out.mkdir(parents=True, exist_ok=True)
     try:
-        print(
-            f"{out}: {counts.fish_table(spot_tables, masks, out, pdfs)} (objects, columns)"
-        )
-        if args.quant:
-            merged = out.with_name(f"{out.stem}-merged{out.suffix}")
-            print(f"{merged}: {counts.merge(out, args.quant, merged)} (cells, columns)")
+        for m in map(pathlib.Path, _expand(args.mask)):
+            k = config.stem(m)
+            table = out / f"{k}_fish.{args.table_format}"
+            shape = counts.fish_table(
+                spot_tables, m, table, out / f"{k}_fish-histogram.pdf"
+            )
+            print(f"{table}: {shape} (objects, columns)")
     except ValueError as e:
         sys.exit(f"error: {e}")
     return 0
@@ -151,15 +147,16 @@ def main(argv=None):
         return gui(args.project)
 
     try:
-        slides = load(args)
+        jobs = load(args)
     except ValueError as e:  # settings problems: message only, no traceback
         sys.exit(f"error: {e}")
     if args.cmd == "status":
-        print(pipeline.status_table(slides))
+        print(pipeline.status_table(jobs))
         return 0
-    failed = pipeline.run(slides, args.steps, args.force)
+    failed = pipeline.run(jobs, args.steps, args.force)
+    pipeline.write_sheet(load(args, all_samples=True))
     print()
-    print(pipeline.status_table(slides))
+    print(pipeline.status_table(jobs))
     return 1 if failed else 0
 
 

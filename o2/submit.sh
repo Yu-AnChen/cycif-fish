@@ -1,10 +1,10 @@
 #!/bin/bash
-# Run a project on HMS O2: one array task per slide.
+# Run a project on HMS O2: one array task per sample (all its segmenters).
 #   1) spot detection on a GPU node
 #   2) everything else on CPU nodes, after (1) finishes
 # Steps that are already up to date are skipped, so re-submitting is safe.
 #
-# usage: o2/submit.sh project.toml [LSP00001 LSP00002 ...]   (default: all slides in the file)
+# usage: o2/submit.sh project.toml [SAMPLE1 SAMPLE2 ...]   (default: all samples in the file / sample sheet)
 # resources: override with e.g. GPU_TIME=0-12:00 CPU_MEM=128G o2/submit.sh ...
 set -euo pipefail
 
@@ -15,12 +15,14 @@ cd "$REPO"
 if [ $# -gt 0 ]; then
     SLIDES=("$@")
 else
-    mapfile -t SLIDES < <(pixi run -q python -c "import sys, tomli; print(*tomli.load(open(sys.argv[1], 'rb'))['slides'], sep='\n')" "$PROJECT")
+    # unique sample names: spots are per sample, so one GPU task per sample
+    mapfile -t SLIDES < <(pixi run -q python -c "import sys; from cycif_fish import cli; print(*dict.fromkeys(s['name'] for s in cli.load(cli.parser().parse_args(['status', sys.argv[1]]))), sep='\n')" "$PROJECT")
 fi
 N=${#SLIDES[@]}
+[ "$N" -gt 0 ] || { echo "no samples in $PROJECT" >&2; exit 1; }
 LOGS="$(dirname "$PROJECT")/logs"
 mkdir -p "$LOGS"
-echo "$N slides: ${SLIDES[*]}"
+echo "$N samples: ${SLIDES[*]}"
 
 J1=$(sbatch --parsable -J fish-spots --array=0-$((N - 1)) \
     -p "${GPU_PARTITION:-gpu}" --gres=gpu:1 -c 4 --mem="${GPU_MEM:-64G}" -t "${GPU_TIME:-0-08:00}" \
@@ -30,7 +32,7 @@ J1=$(sbatch --parsable -J fish-spots --array=0-$((N - 1)) \
 J2=$(sbatch --parsable -J fish-tables --array=0-$((N - 1)) --dependency=afterany:"$J1" \
     -p "${CPU_PARTITION:-short}" -c 4 --mem="${CPU_MEM:-64G}" -t "${CPU_TIME:-0-02:00}" \
     -o "$LOGS/%x-%A_%a.log" \
-    o2/job.sh "$PROJECT" "${SLIDES[*]}" qc fish render merge)
+    o2/job.sh "$PROJECT" "${SLIDES[*]}" qc fish render)
 
 echo "submitted: spots $J1 (gpu), rest $J2 (cpu, after $J1); logs in $LOGS"
 echo "check:     cd $REPO && pixi run cycif-fish status $PROJECT"

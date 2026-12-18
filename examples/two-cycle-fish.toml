@@ -1,15 +1,13 @@
-# Example: a TMA with 2-cycle slides (cycle-1 CyCIF 20 ch + cycle-2 FISH 9 ch).
+# Example without a sample sheet: path patterns, {name} = sample name, * = wildcard.
+# A TMA with 2-cycle slides (cycle-1 CyCIF 20 ch + cycle-2 FISH 9 ch).
 # Masks: Cellpose-SAM nuclei, expanded 6 px to cells.
-# quant: the existing mcquant tables (cell mask) of both cycles.
 out = "//server/share/project/2cycles/cycif-fish"
 fish_image = "//server/share/project/2cycles/cycle-2/{name}-cycle-2.ome.tif"
-nucleus_mask = "//server/share/project/2cycles/mcmicro/{name}/segmentation/{name}_*/{name}_*-cellpose-nucleus.ome.tif"
-cell_mask = "//server/share/project/2cycles/mcmicro/{name}/segmentation/{name}_*/{name}_*-cellpose-cell.ome.tif"
-seg_tag = "cpsam_f2-expand6"
-quant = [
-    "//server/share/project/2cycles/mcmicro/{name}/quantification-cycle-1/*-cellpose-cell.csv",
-    "//server/share/project/2cycles/mcmicro/{name}/quantification-cycle-2/*-cellpose-cell.csv",
+mask = [
+    "//server/share/project/2cycles/mcmicro/{name}/segmentation/{name}_*/{name}_*-cellpose-nucleus.ome.tif",
+    "//server/share/project/2cycles/mcmicro/{name}/segmentation/{name}_*/{name}_*-cellpose-cell.ome.tif",
 ]
+segmenter = "cpsam_f2-expand6"
 table_format = "csv"
 # cycle-2 channels: 0 Hoechst_2, 2 CEP12_FISH, 3 MDM2_FISH, 5 CDK4_FISH (Blanks skipped)
 dna_channel = 0
@@ -17,11 +15,17 @@ spot_channels = [2, 3, 5]
 spot_names = ["CEP12", "MDM2", "CDK4"]
 prob_thresh = ["default", 0.4, 0.4]
 model = "hybiss"
-slides = ["SLIDE1", "SLIDE2", "SLIDE3"]
+samples = ["SLIDE1", "SLIDE2", "SLIDE3"]
 
 # these two reuse the nucleus masks from an earlier mcmicro run
 [overrides.SLIDE1]
-nucleus_mask = "//server/share/project/mcmicro-earlier/{name}/segmentation/{name}_*/{name}_*-cellpose-nucleus.ome.tif"
+mask = [
+    "//server/share/project/mcmicro-earlier/{name}/segmentation/{name}_*/{name}_*-cellpose-nucleus.ome.tif",
+    "//server/share/project/2cycles/mcmicro/{name}/segmentation/{name}_*/{name}_*-cellpose-cell.ome.tif",
+]
 
 [overrides.SLIDE2]
-nucleus_mask = "//server/share/project/mcmicro-earlier/{name}/segmentation/{name}_*/{name}_*-cellpose-nucleus.ome.tif"
+mask = [
+    "//server/share/project/mcmicro-earlier/{name}/segmentation/{name}_*/{name}_*-cellpose-nucleus.ome.tif",
+    "//server/share/project/2cycles/mcmicro/{name}/segmentation/{name}_*/{name}_*-cellpose-cell.ome.tif",
+]
