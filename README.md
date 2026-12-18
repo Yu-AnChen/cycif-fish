@@ -203,7 +203,9 @@ Use Linux paths in the project file and sheet, then
 detection as a GPU array job and the rest as a CPU array job after it, one task
 per sample; SLURM logs go to `logs/` next to the project file, and each task
 also writes its run log to `<out>/logs/`. Change resources with
-e.g. `GPU_TIME=0-12:00 CPU_MEM=96G o2/submit.sh …`. Re-submitting only redoes
+e.g. `GPU_TIME=0-12:00 CPU_MEM=48G o2/submit.sh …`. The defaults (16 GB for
+spots, 24 GB for the rest) fit a 36k × 61k px slide, which peaks at about 12 GB;
+memory grows with the image's pixel count. Re-submitting only redoes
 what is not done.
 
 ## Needs
