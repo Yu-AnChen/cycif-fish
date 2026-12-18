@@ -1,6 +1,7 @@
 """Steps, output layout, and change detection.
 
   <out>/<slide>/spots/        mask-independent: Spotiflow spots in the FISH image (GPU)
+                              and their QC image (CPU)
   <out>/<slide>/<seg_tag>/    everything that depends on the masks
 
 A step runs when its outputs are missing or when anything it was made from
@@ -16,9 +17,10 @@ import os
 import time
 import traceback
 
-STEPS = ["spots", "fish", "render", "merge"]
+STEPS = ["spots", "qc", "fish", "render", "merge"]
 STEP_HELP = {
     "spots": "detect FISH spots (GPU)",
+    "qc": "spot QC image: DNA, FISH channels, detected spots",
     "fish": "FISH table: spot count + summed peak intensity per object",
     "render": "QC image with objects colored by spot count",
     "merge": "join the FISH table with the existing quantification table(s)",
@@ -60,24 +62,31 @@ def plan(s):
     p = layout(s)
     m = masks(s)
     mask_keys = [k for k in MASK_KEYS if s["patterns"][k]] or list(MASK_KEYS)
-    spot_keys = ["dna_channel", "spot_channels", "spot_names", "prob_thresh", "model"]
+    spot_keys = ["spot_channels", "spot_names", "prob_thresh", "model"]
     return {
         "spots": (
             ["fish_image"],
-            [
-                *p["spot_tables"].values(),
-                p["spot_qc"],
-                p["spot_params"],
-            ],
+            [*p["spot_tables"].values(), p["spot_params"]],
             {k: s[k] for k in spot_keys},
             lambda: spots.detect(
                 s["fish_image"],
                 p,
                 s["spot_channels"],
                 s["spot_names"],
-                s["dna_channel"],
                 s["prob_thresh"],
                 s["model"],
+            ),
+        ),
+        "qc": (
+            ["fish_image", *p["spot_tables"].values()],
+            [p["spot_qc"]],
+            {k: s[k] for k in ["dna_channel", "spot_channels"]},
+            lambda: spots.qc_image(
+                s["fish_image"],
+                p["spot_tables"],
+                p["spot_qc"],
+                s["dna_channel"],
+                s["spot_channels"],
             ),
         ),
         "fish": (
@@ -107,7 +116,7 @@ def plan(s):
 
 def _stamp_path(s, step):
     p = layout(s)["stamps"]
-    return (p["spots"] if step == "spots" else p["seg"]) / f"{step}.json"
+    return (p["spots"] if step in ("spots", "qc") else p["seg"]) / f"{step}.json"
 
 
 def _files(s, inputs):

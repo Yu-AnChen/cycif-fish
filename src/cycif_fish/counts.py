@@ -9,9 +9,12 @@ that a quantification table was made with the same masks.
 """
 
 import functools
+import json
 
 import numpy as np
 import pandas as pd
+import pyarrow as pa
+import pyarrow.parquet as pq
 import skimage.measure
 import tifffile
 
@@ -48,9 +51,28 @@ def read_table(path):
     return df
 
 
-def write_table(df, path):
+META_KEY = b"cycif_fish"
+
+
+def write_table(df, path, meta=None):
+    """csv or parquet by extension; parquet also stores `meta` (settings, inputs)."""
     path = str(path)
-    df.to_parquet(path) if path.endswith(".parquet") else df.to_csv(path)
+    if not path.endswith(".parquet"):
+        return df.to_csv(path)
+    t = pa.Table.from_pandas(df)
+    if meta:
+        t = t.replace_schema_metadata(
+            {**t.schema.metadata, META_KEY: json.dumps(meta).encode()}
+        )
+    pq.write_table(t, path)
+
+
+def read_meta(path):
+    """What write_table stored; {} for csv or tables from elsewhere."""
+    if not str(path).endswith((".parquet", ".pq")):
+        return {}
+    m = pq.read_schema(path).metadata or {}
+    return json.loads(m.get(META_KEY, b"{}"))
 
 
 def assign_spots(spot_table, labeled_mask, name):
@@ -71,9 +93,22 @@ def fish_table(spot_tables, masks, out_path, qc_pdfs):
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
 
+    meta = {"spot_tables": {n: read_meta(p) for n, p in spot_tables.items()}}
+    meta["masks"] = {sfx or "mask": str(p) for sfx, p in masks.items()}
+    image_shapes = {
+        tuple(m["image_shape"])
+        for m in meta["spot_tables"].values()
+        if "image_shape" in m
+    }
     blocks, centroids = [], None
     for sfx, mask_path in masks.items():
         mask = tifffile.imread(mask_path)
+        for shape in image_shapes:
+            if mask.shape != shape:
+                raise ValueError(
+                    f"{mask_path.name} is {mask.shape} px but the FISH image is "
+                    f"{shape}: they must be on the same pixel grid"
+                )
         props = skimage.measure.regionprops_table(
             mask, properties=("label", "centroid")
         )
@@ -105,7 +140,7 @@ def fish_table(spot_tables, masks, out_path, qc_pdfs):
     out = out.fillna(0)
     out[count_cols] = out[count_cols].astype("int64")
     out = out.join(centroids.round(2))
-    write_table(out, out_path)
+    write_table(out, out_path, meta)
     return out.shape
 
 
@@ -154,5 +189,6 @@ def merge(fish_path, quant_paths, out_path):
         )
 
     out = q.join(fish.drop(columns=["X_centroid", "Y_centroid"]))
-    write_table(out, out_path)
+    meta = read_meta(fish_path) | {"quant": [str(p) for p in quant_paths]}
+    write_table(out, out_path, meta)
     return out.shape

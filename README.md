@@ -37,13 +37,21 @@ either; the format is taken from the extension.
 
 | step | input | what it does | output in |
 |---|---|---|---|
-| `spots` | FISH image | Spotiflow spot detection + QC image (GPU, ~30 min/slide) | `<out>/<slide>/spots/` |
+| `spots` | FISH image | Spotiflow spot detection (GPU, ~30 min/slide) | `<out>/<slide>/spots/` |
+| `qc` | FISH image + spots | spot QC image: DNA, FISH channels, spots (`<probe>_spots_p<threshold>`) | `<out>/<slide>/spots/` |
 | `fish` | spots + masks | the FISH table + count histograms | `<out>/<slide>/<seg_tag>/` |
-| `render` | spots + masks + FISH table | QC image: outlines colored by count (value = count + 1) | `<out>/<slide>/<seg_tag>/` |
+| `render` | spot QC image + masks + FISH table | QC image: outlines colored by count (value = count + 1) | `<out>/<slide>/<seg_tag>/` |
 | `merge` | FISH table + `quant` | the merged table; `off` when `quant` is not set | `<out>/<slide>/<seg_tag>/` |
 
 Spot detection does not depend on the masks, so it runs once per slide and is
-reused for every segmentation version.
+reused for every segmentation version. Only `spots` needs the GPU; `dna_channel`
+only affects `qc`.
+
+**What made a result**: the spot settings (model, threshold, channels, Spotiflow
+version, image) are stored inside each spot table, and in the FISH and merged
+tables (with the masks and quantification tables used) when they are parquet:
+`cycif_fish.counts.read_meta(path)`. `spots/<slide>-spots-params.json` has the same
+for reading by eye.
 
 ## How runs work: run any time, again and again
 
