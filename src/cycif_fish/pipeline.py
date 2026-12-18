@@ -184,18 +184,19 @@ def state(s, step, _plan=None):
 def run(jobs, steps=STEPS, force=False):
     """Run what is ready, skip what is waiting; returns number of failed steps."""
     failed = 0
+    ran = set()  # stamps of steps run here: --force runs shared spots/qc once
     for s in jobs:
         print(f"== {label(s)}")
         for step in [st for st in STEPS if st in steps]:
             st, detail = state(s, step)
-            if st == "waiting" or (st == "done" and not force):
+            stamp = _stamp_path(s, step)
+            if st == "waiting" or (st == "done" and (not force or stamp in ran)):
                 print(f"  {step:7} {st}{': ' + detail if detail else ''}")
                 continue
             inputs, outputs, params, fn = plan(s)[step]
             print(f"  {step:7} running ({STEP_HELP[step]})")
             for o in outputs:
                 o.parent.mkdir(parents=True, exist_ok=True)
-            stamp = _stamp_path(s, step)
             stamp.unlink(missing_ok=True)
             # taken before running: an input still being written shows up as stale
             fp = _fingerprint(s, inputs, outputs, params)
@@ -211,6 +212,7 @@ def run(jobs, steps=STEPS, force=False):
             tmp = stamp.with_suffix(".tmp")
             tmp.write_text(json.dumps(fp, indent=1))
             os.replace(tmp, stamp)
+            ran.add(stamp)
             print(f"  {step:7} done in {(time.time() - t0) / 60:.1f} min")
     return failed
 
