@@ -27,7 +27,8 @@ build-backend = "setuptools.build_meta"
 package-dir = { "" = "src" }
 packages = ["cycif_fish"]
 
-# version from git tags (v0.1.0 -> 0.1.0; commits after a tag -> 0.1.1.devN+g<hash>)
+# calendar version from git tags vYYYY.M.N (N = release in that month, from 1), as in palom:
+# v2026.12.1 -> 2026.12.1; commits after it -> 2026.12.2.devN+g<hash>
 [tool.setuptools_scm]
 version_file = "src/cycif_fish/_version.py"
 # Allow building outside a git checkout (e.g. GitHub's Download ZIP).

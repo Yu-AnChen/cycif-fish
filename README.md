@@ -25,8 +25,9 @@ number of spots in each cell and their summed intensity.
    should print `True`.
 
 **Version**: `pixi run cycif-fish --version` (also in the GUI title and at the
-start of every run log). Versions come from the git tags (`v0.1.0` → `0.1.0`;
-later commits → `0.1.1.devN+g<commit>`), and are recorded with the results.
+start of every run log). Calendar versions from the git tags, year.month.release:
+`v2026.12.1` → `2026.12.1`; commits after it → `2026.12.2.devN+g<commit>`.
+The version is recorded with the results.
 
 **Updating**: `git pull`, then `pixi reinstall cycif-fish` so the version
 recorded with new results is right. With a ZIP: download the new one.

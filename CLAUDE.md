@@ -25,3 +25,4 @@ Standard quantification and joining with it are not this tool's job.
 Data are large (whole-slide OME-TIFF, tens of GB). Never load a full image to test; use `status` to check config changes.
 
 The README's Settings block is `examples/mcmicro2-mccellpose.toml` verbatim: change both together.
+Releases: tag `vYYYY.M.N` (CalVer, as in palom; N counts releases in the month from 1); setuptools-scm reads it.
