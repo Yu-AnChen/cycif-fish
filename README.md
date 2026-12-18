@@ -118,6 +118,18 @@ pixi run cycif-fish run --slides SLIDE3 --out D:/out ^
 With a project file, flags override it, including its `[overrides.<slide>]`.
 `cycif-fish run --help` lists every setting.
 
+**Counting only**, from spot tables that already exist (e.g. detected on another
+machine) and a mask; no project file, nothing skipped:
+
+```
+pixi run cycif-fish count D:/out/SLIDE3/spots/SLIDE3-spots-*.parquet ^
+    --cell-mask D:/seg/SLIDE3_mask.ome.tif --quant D:/quant/SLIDE3_SLIDE3_mask.csv ^
+    -o D:/counts/SLIDE3-fish.csv
+```
+
+Probe names come from the spot tables. With `--quant` it also writes
+`SLIDE3-fish-merged.csv`, with the same checks as the `merge` step.
+
 **Trying other settings**: use a separate output folder, e.g.
 `--out D:/fish-test --prob-thresh default 0.5 0.4`. Spots are shared by every
 segmentation version in one output folder, so changing a spot setting there
