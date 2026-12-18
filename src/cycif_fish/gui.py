@@ -74,6 +74,7 @@ class Window(QWidget):
         self.resize(1100, 850)
         self.overrides = {}
         self.proc = None
+        self.dirty = False  # edited since the project file was opened / saved
 
         # project file row
         self.project = QLineEdit(placeholderText="project file (.toml)")
@@ -108,11 +109,15 @@ class Window(QWidget):
                 row.addWidget(b)
             form.addRow(QLabel(key, toolTip=help), row)
             self.fields[key] = edit
+            edit.textChanged.connect(self.edited)
         self.slides = QPlainTextEdit(
             placeholderText="one slide name per line, e.g. SLIDE3"
         )
         self.slides.setMaximumHeight(70)
+        self.slides.textChanged.connect(self.edited)
         form.addRow("slides", self.slides)
+        self.base_note = QLabel()
+        form.addRow("", self.base_note)
         self.override_note = QLabel()
         form.addRow("", self.override_note)
         settings_box = QGroupBox(
@@ -173,6 +178,7 @@ class Window(QWidget):
 
         if project:
             self.load(project)
+        self.show_base()
 
     # ---------------------------------------------------------------- file io
     def browse(self, edit, kind):
@@ -186,6 +192,14 @@ class Window(QWidget):
         if path:
             edit.setText(path)
 
+    def edited(self):
+        self.dirty = True
+
+    def show_base(self):
+        self.base_note.setText(
+            f"relative paths are relative to {self.base() or pathlib.Path.cwd()}"
+        )
+
     def open(self):
         path = QFileDialog.getOpenFileName(self, "Project file", "", "TOML (*.toml)")[0]
         if path:
@@ -197,15 +211,21 @@ class Window(QWidget):
         except Exception as e:
             return QMessageBox.critical(self, "Cannot read project", str(e))
         self.project.setText(str(path))
-        for k, edit in self.fields.items():
-            edit.setText(_to_text(settings.get(k), config.KEYS[k][1]))
-        self.slides.setPlainText("\n".join(names))
+        self.fill(settings, names)
+        self.dirty = False
+        self.show_base()
         self.override_note.setText(
             f"per-slide overrides in the file (kept on save): {', '.join(self.overrides)}"
             if self.overrides
             else ""
         )
         self.refresh()
+
+    def fill(self, settings, names=None):
+        for k, edit in self.fields.items():
+            edit.setText(_to_text(settings.get(k), config.KEYS[k][1]))
+        if names is not None:
+            self.slides.setPlainText("\n".join(names))
 
     def collect(self):
         settings = {}
@@ -224,16 +244,26 @@ class Window(QWidget):
         except Exception as e:
             QMessageBox.critical(self, "Cannot save", str(e))
             return False
+        self.dirty = False
         return True
 
     def save_as(self):
         path = QFileDialog.getSaveFileName(
             self, "Save project file", self.project.text(), "TOML (*.toml)"
         )[0]
-        if path:
-            self.project.setText(path)
-            return self.save()
-        return False
+        if not path:
+            return False
+        # keep relative paths pointing at the same files from the new folder
+        old = self.base() or pathlib.Path.cwd()
+        new = pathlib.Path(path).resolve().parent
+        if old != new:
+            self.fill(config.rebase(self.collect()[0], old, new))
+            self.overrides = {
+                n: config.rebase(d, old, new) for n, d in self.overrides.items()
+            }
+        self.project.setText(path)
+        self.show_base()
+        return self.save()
 
     def base(self):
         """folder relative paths are relative to: the project file's"""
@@ -262,7 +292,8 @@ class Window(QWidget):
                 self.table.setItem(r, c, item)
 
     def run(self):
-        if not self.save():
+        # the run reads the project file: save edits first (and only then)
+        if (self.dirty or not self.project.text()) and not self.save():
             return
         steps = [st for st, cb in self.step_boxes.items() if cb.isChecked()]
         args = ["-m", "cycif_fish", "run", self.project.text(), "--steps", *steps]
@@ -273,11 +304,12 @@ class Window(QWidget):
         self.proc.setProcessChannelMode(QProcess.MergedChannels)
         env = QProcessEnvironment.systemEnvironment()
         env.insert("PYTHONUNBUFFERED", "1")
+        env.insert("PYTHONIOENCODING", "utf-8")
         self.proc.setProcessEnvironment(env)
         self.proc.readyReadStandardOutput.connect(
             lambda: self.log.appendPlainText(
                 bytes(self.proc.readAllStandardOutput())
-                .decode(errors="replace")
+                .decode("utf-8", errors="replace")
                 .rstrip()
             )
         )

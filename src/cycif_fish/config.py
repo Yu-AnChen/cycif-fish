@@ -4,6 +4,7 @@ and glob wildcards, so one line covers every slide; [overrides.<slide>] tables
 fix up individual slides."""
 
 import glob
+import os
 import pathlib
 
 import tomli
@@ -78,6 +79,23 @@ def _rel(v, base):
     if isinstance(v, list):
         return [_rel(x, base) for x in v]
     return v if pathlib.Path(v).is_absolute() else str(base / v)
+
+
+def rebase(d, old, new):
+    """Relative path values of d, made relative to folder `new` instead of `old`
+    (absolute when that is not possible, e.g. another drive)."""
+
+    def one(v):
+        if isinstance(v, list):
+            return [one(x) for x in v]
+        if pathlib.Path(v).is_absolute():
+            return v
+        try:
+            return pathlib.Path(os.path.relpath(pathlib.Path(old) / v, new)).as_posix()
+        except ValueError:
+            return (pathlib.Path(old) / v).as_posix()
+
+    return {k: (one(v) if k in PATH_KEYS and v else v) for k, v in d.items()}
 
 
 def write(path, settings, slides, overrides=None):

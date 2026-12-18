@@ -93,7 +93,10 @@ and says what each waiting step is missing.
 
 Double-click `gui.cmd` (or `pixi run gui`). Open or create a project file, fill
 in the paths, list the slides, then press **Check status** and **Run**. The log
-streams in the window.
+streams in the window. Paths are kept as typed; relative ones are relative to
+the project file's folder (shown under the form), and **Save as…** to another
+folder adjusts them. **Run** saves the file first only if something was edited;
+saving drops comments in the file.
 
 ### Command line
 
