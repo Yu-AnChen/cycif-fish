@@ -235,11 +235,16 @@ class Window(QWidget):
             return self.save()
         return False
 
+    def base(self):
+        """folder relative paths are relative to: the project file's"""
+        p = self.project.text()
+        return pathlib.Path(p).resolve().parent if p else None
+
     # ---------------------------------------------------------------- status / run
     def refresh(self):
         try:
             settings, names = self.collect()
-            slides = config.slides(settings, names, self.overrides)
+            slides = config.slides(settings, names, self.overrides, base=self.base())
         except Exception as e:
             self.log.appendPlainText(f"settings: {e}")
             return

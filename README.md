@@ -55,7 +55,9 @@ reused for every segmentation version.
 * **re-runs** steps whose inputs changed (a mask or table was replaced, a
   threshold changed), and everything downstream of them.
 
-So just run it again whenever something new arrives. `cycif-fish status` (or
+So just run it again whenever something new arrives. What a step was made
+from is recorded by file name, size and time, not full path, so the same output
+folder can be used from Windows (`//server/share/...`) and from O2 (`/n/files/...`). `cycif-fish status` (or
 the GUI) shows `done / stale / ready / waiting / off` for every slide and step,
 and says what each waiting step is missing.
 
@@ -104,8 +106,13 @@ pixi run cycif-fish run --slides SLIDE3 --out D:/out ^
     --quant D:/quant/SLIDE3_SLIDE3_mask.csv
 ```
 
-With a project file, flags override it, e.g. `--seg-tag test --prob-thresh default 0.5 0.4`.
+With a project file, flags override it, including its `[overrides.<slide>]`.
 `cycif-fish run --help` lists every setting.
+
+**Trying other settings**: use a separate output folder, e.g.
+`--out D:/fish-test --prob-thresh default 0.5 0.4`. Spots are shared by every
+segmentation version in one output folder, so changing a spot setting there
+replaces them and makes all their results out of date.
 
 ### HMS O2
 
@@ -125,8 +132,8 @@ not done.
 
 See `examples/mcmicro2-mccellpose.toml` (template) and `examples/two-cycle-fish.toml`
 (a 2-cycle CyCIF + FISH study). Path values can use `{name}` for the slide name and `*` as a
-wildcard; a wildcard must match exactly one file, and if it matches none the
-slide waits. `[overrides.<slide>]` changes settings for one slide.
+wildcard; a wildcard must match exactly one file, and if it matches none (or
+several) the slide waits. Relative paths are relative to the project file. `[overrides.<slide>]` changes settings for one slide.
 
 | key | default | |
 |---|---|---|

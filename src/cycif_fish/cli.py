@@ -5,10 +5,12 @@
   cycif-fish gui    [project.toml]
 
 Every project-file key is also a flag (--fish-image, --nucleus-mask, ...), so a
-single slide needs no file at all; with a file, flags override it.
+single slide needs no file at all; with a file, flags override it (and its
+[overrides]).
 """
 
 import argparse
+import pathlib
 import sys
 
 from . import config, pipeline
@@ -75,14 +77,18 @@ def parser():
 
 
 def load(args):
+    """-> resolved per-slide settings"""
     settings, names, overrides = (
         config.read(args.project) if args.project else ({}, [], {})
     )
-    settings |= {
-        k: getattr(args, k) for k in config.KEYS if getattr(args, k) is not None
-    }
     names = args.slides or names
-    return settings, names, overrides
+    if not names:
+        sys.exit(
+            "no slides: list them in the project file (slides = [...]) or pass --slides"
+        )
+    flags = {k: getattr(args, k) for k in config.KEYS}
+    base = pathlib.Path(args.project).resolve().parent if args.project else None
+    return config.slides(settings, names, overrides, flags, base)
 
 
 def main(argv=None):
@@ -92,12 +98,10 @@ def main(argv=None):
 
         return gui(args.project)
 
-    settings, names, overrides = load(args)
-    if not names:
-        sys.exit(
-            "no slides: list them in the project file (slides = [...]) or pass --slides"
-        )
-    slides = config.slides(settings, names, overrides)
+    try:
+        slides = load(args)
+    except ValueError as e:  # settings problems: message only, no traceback
+        sys.exit(f"error: {e}")
     if args.cmd == "status":
         print(pipeline.status_table(slides))
         return 0

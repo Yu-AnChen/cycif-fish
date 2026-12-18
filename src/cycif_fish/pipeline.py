@@ -4,7 +4,9 @@
   <out>/<slide>/<seg_tag>/    everything that depends on the masks
 
 A step runs when its outputs are missing or when anything it was made from
-changed (input file size/mtime or settings, recorded in .stamps/<step>.json).
+changed (input file size/mtime, output names, settings; recorded in
+.stamps/<step>.json before the step starts). Files are recorded by name, not
+full path, so the same outputs reached from Windows and from O2 stay done.
 So a replaced mask, a new threshold, or a re-run upstream step re-runs exactly
 what depends on it, and a slide whose inputs are not there yet is skipped.
 """
@@ -116,12 +118,25 @@ def _files(s, inputs):
     return out
 
 
-def _fingerprint(s, inputs, params):
-    files = {}
+def _fingerprint(s, inputs, outputs, params):
+    root = s["out"] / s["name"]
+
+    def key(f):  # path below <out>/<slide>, else file name: same on every OS
+        return f.relative_to(root).as_posix() if f.is_relative_to(root) else f.name
+
+    files = []
     for f in _files(s, inputs):
         st = os.stat(f)
-        files[str(f)] = [st.st_size, st.st_mtime_ns]
-    return {"inputs": files, "settings": params}
+        files.append([key(f), st.st_size, int(st.st_mtime)])
+    outs = [key(o) for o in outputs]
+    return {"inputs": files, "outputs": outs, "settings": params}
+
+
+def _read_stamp(path):
+    try:
+        return json.loads(path.read_text())
+    except (OSError, ValueError):
+        return None
 
 
 def state(s, step, _plan=None):
@@ -148,7 +163,7 @@ def state(s, step, _plan=None):
     stamp = _stamp_path(s, step)
     if not all(o.exists() for o in outputs) or not stamp.exists():
         return "ready", ""
-    if json.loads(stamp.read_text()) != _fingerprint(s, inputs, params):
+    if _read_stamp(stamp) != _fingerprint(s, inputs, outputs, params):
         return "stale", "inputs or settings changed"
     return "done", ""
 
@@ -169,6 +184,8 @@ def run(slides, steps=STEPS, force=False):
                 o.parent.mkdir(parents=True, exist_ok=True)
             stamp = _stamp_path(s, step)
             stamp.unlink(missing_ok=True)
+            # taken before running: an input still being written shows up as stale
+            fp = _fingerprint(s, inputs, outputs, params)
             t0 = time.time()
             try:
                 fn()
@@ -178,7 +195,9 @@ def run(slides, steps=STEPS, force=False):
                 print(f"  {step:7} FAILED - steps that need its output will wait")
                 continue
             stamp.parent.mkdir(parents=True, exist_ok=True)
-            stamp.write_text(json.dumps(_fingerprint(s, inputs, params), indent=1))
+            tmp = stamp.with_suffix(".tmp")
+            tmp.write_text(json.dumps(fp, indent=1))
+            os.replace(tmp, stamp)
             print(f"  {step:7} done in {(time.time() - t0) / 60:.1f} min")
     return failed
 

@@ -1,5 +1,5 @@
 """Settings: one flat set of keys, usable as a TOML file, command-line flags, or
-both (flags override the file). Path values may contain {name} (the slide name)
+both (flags override the file, including its [overrides]). Path values may contain {name} (the slide name)
 and glob wildcards, so one line covers every slide; [overrides.<slide>] tables
 fix up individual slides."""
 
@@ -56,22 +56,21 @@ PATH_KEYS = [k for k, (_, kind, _) in KEYS.items() if kind in ("dir", "path", "p
 
 
 def read(path):
-    """Read a project file -> (settings dict, slide names, overrides)."""
+    """Read a project file -> (settings, slide names, overrides), values as
+    written; slides() resolves relative paths against the file's folder."""
     path = pathlib.Path(path)
     with open(path, "rb") as f:
         cfg = tomli.load(f)
-    unknown = set(cfg) - set(KEYS) - {"slides", "overrides"}
-    if unknown:
-        raise ValueError(
-            f"{path.name}: unknown keys {sorted(unknown)}; known: {list(KEYS)}"
-        )
     overrides = cfg.pop("overrides", {})
     slides = cfg.pop("slides", [])
-    # relative paths in the file are relative to the file
-    for d in [cfg, *overrides.values()]:
-        for k in PATH_KEYS:
-            if d.get(k):
-                d[k] = _rel(d[k], path.parent)
+    for where, d in [("", cfg)] + [
+        (f"[overrides.{n}] ", d) for n, d in overrides.items()
+    ]:
+        unknown = set(d) - set(KEYS)
+        if unknown:
+            raise ValueError(
+                f"{path.name}: {where}unknown keys {sorted(unknown)}; known: {list(KEYS)}"
+            )
     return cfg, slides, overrides
 
 
@@ -91,39 +90,52 @@ def write(path, settings, slides, overrides=None):
 
 def resolve_path(value, name):
     """'{name}' -> slide name; wildcards must match exactly one file.
-    Returns (path or None if not there yet, the pattern for messages)."""
+    Returns (path, or None if not there yet, and the pattern for messages)."""
     if not value:
         return None, None
-    pattern = value.format(name=name)
+    pattern = value.replace("{name}", name)
     if any(c in pattern for c in "*?["):
         hits = sorted(glob.glob(pattern))
         if len(hits) > 1:
-            raise ValueError(f"{name}: {pattern} matches {len(hits)} files: {hits}")
+            return None, f"{pattern} matches {len(hits)} files, needs exactly one"
         return (pathlib.Path(hits[0]) if hits else None), pattern
     return pathlib.Path(pattern), pattern
 
 
-def slides(settings, names, overrides=None):
-    """Fully resolved per-slide settings."""
-    overrides = overrides or {}
-    base = {k: d for k, (d, _, _) in KEYS.items()} | {
-        k: v for k, v in settings.items() if v is not None
-    }
-    if not base.get("out"):
-        raise ValueError("no output folder: set `out`")
-    if len(base["spot_names"]) != len(base["spot_channels"]) or len(
-        base["prob_thresh"]
-    ) != len(base["spot_channels"]):
+def _check(s, where):
+    n = len(s["spot_channels"])
+    if len(s["spot_names"]) != n or len(s["prob_thresh"]) != n:
         raise ValueError(
-            "spot_channels, spot_names and prob_thresh need one entry per FISH channel"
+            f"{where}spot_channels, spot_names and prob_thresh need one entry per FISH channel"
         )
-    if base["table_format"] not in ("csv", "parquet"):
+    if s["table_format"] not in ("csv", "parquet"):
         raise ValueError(
-            f"table_format must be csv or parquet, not {base['table_format']!r}"
+            f"{where}table_format must be csv or parquet, not {s['table_format']!r}"
         )
+
+
+def slides(settings, names, overrides=None, flags=None, base=None):
+    """Fully resolved per-slide settings. Precedence: defaults < settings <
+    [overrides.<slide>] < flags. Relative paths in settings/overrides are
+    relative to `base` (the project file's folder), in flags to the cwd."""
+    overrides, flags = overrides or {}, flags or {}
+    if base is not None:
+        settings = {
+            k: _rel(v, base) if k in PATH_KEYS and v else v for k, v in settings.items()
+        }
+        overrides = {
+            n: {k: _rel(v, base) if k in PATH_KEYS and v else v for k, v in d.items()}
+            for n, d in overrides.items()
+        }
+    defaults = {k: d for k, (d, _, _) in KEYS.items()}
+    given = {k: v for k, v in settings.items() if v is not None}
+    flags = {k: v for k, v in flags.items() if v is not None}
     out = []
     for name in names:
-        s = base | overrides.get(name, {}) | {"name": name}
+        s = defaults | given | overrides.get(name, {}) | flags | {"name": name}
+        if not s.get("out"):
+            raise ValueError("no output folder: set `out`")
+        _check(s, f"{name}: " if name in overrides else "")
         s["patterns"] = {}
         for k in PATH_KEYS:
             if k == "quant":
