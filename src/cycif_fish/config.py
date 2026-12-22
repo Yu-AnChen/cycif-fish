@@ -68,8 +68,8 @@ def read(path):
     """Read a project file -> (settings, sample names, overrides), values as
     written; jobs() resolves relative paths against the file's folder."""
     path = pathlib.Path(path)
-    with open(path, "rb") as f:
-        cfg = tomli.load(f)
+    # utf-8-sig: PowerShell 5.1 (Set-Content, Out-File) starts files with a BOM
+    cfg = tomli.loads(path.read_text(encoding="utf-8-sig"))
     overrides = cfg.pop("overrides", {})
     slides = cfg.pop("samples", [])
     for where, d in [("", cfg)] + [
